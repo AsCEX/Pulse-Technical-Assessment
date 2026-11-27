@@ -4,24 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { Map as MapboxMap, Marker } from "mapbox-gl";
 import type { PeerDot } from "@/lib/types";
+import styles from "./WorldMap.module.css";
 
-const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? "pk.eyJ1IjoicHVsc2UtbWFwIiwiYSI6ImNrMDBkZW1vMDAwMDAwMDAifQ.AAAAAAAAAAAAAAAAAAAAAA";
-
-function dotColor(id: string): string {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) {
-    hash = (hash * 31 + id.charCodeAt(i)) | 0;
-  }
-  return `hsl(${Math.abs(hash) % 360}, 70%, 60%)`;
-}
+const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 
 export default function WorldMap({
   peers,
+  status,
   me,
   onPeerClick,
   canConnect,
 }: {
   peers: PeerDot[];
+  status: "loading" | "online" | "retrying";
   me: { lat: number; lng: number } | null;
   onPeerClick: (id: string) => void;
   canConnect: boolean;
@@ -31,6 +26,7 @@ export default function WorldMap({
   const markersRef = useRef<Map<string, Marker>>(new Map());
   const meMarkerRef = useRef<Marker | null>(null);
   const [ready, setReady] = useState(false);
+  const [mapError, setMapError] = useState(false);
 
   // Marker click handlers are bound once, so read the live click handler +
   // connectability through refs (synced in an effect, never during render).
@@ -56,14 +52,23 @@ export default function WorldMap({
         style: "mapbox://styles/mapbox/dark-v11",
         // Open centered on the user if we know where they are, else world view.
         center: me ? [me.lng, me.lat] : [0, 20],
-        zoom: me ? 4 : 1.4,
+        zoom: 1.6,
+        projection: "globe",
+        respectPrefersReducedMotion: true,
         attributionControl: true,
       });
+      map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right");
+      map.on("error", () => {
+        if (!cancelled) setMapError(true);
+      });
       map.on("load", () => {
+        map.setFog({ color: "#292039", "high-color": "#3e3067", "space-color": "#0b0915", "star-intensity": 0.3 });
         if (!cancelled) setReady(true);
       });
       mapRef.current = map;
-    })();
+    })().catch(() => {
+      if (!cancelled) setMapError(true);
+    });
 
     return () => {
       cancelled = true;
@@ -92,9 +97,11 @@ export default function WorldMap({
         const el = document.createElement("div");
         el.className = "pulse-me";
         el.title = "You are here";
-        el.innerHTML = `<span class="pulse-me-label">Me</span>📍`;
-        // anchor "bottom" → the pin's tip sits on the exact coordinate.
-        meMarkerRef.current = new mapboxgl.Marker({ element: el, anchor: "bottom" })
+        const label = document.createElement("span");
+        label.className = "pulse-me-label";
+        label.textContent = "You";
+        el.append(label);
+        meMarkerRef.current = new mapboxgl.Marker({ element: el })
           .setLngLat([me.lng, me.lat])
           .addTo(map);
       } else {
@@ -125,18 +132,23 @@ export default function WorldMap({
         if (!marker) {
           const el = document.createElement("button");
           el.className = "pulse-dot";
-          el.style.background = dotColor(peer.id);
-          el.title = "Tap to connect";
+          el.type = "button";
           el.addEventListener("click", (e) => {
             e.stopPropagation();
-            if (canConnectRef.current) onPeerClickRef.current(peer.id);
+            if (canConnectRef.current && !el.disabled) onPeerClickRef.current(peer.id);
           });
           marker = new mapboxgl.Marker({ element: el })
             .setLngLat([peer.lng, peer.lat])
             .addTo(map);
           markers.set(peer.id, marker);
         }
-        marker.getElement().style.opacity = peer.busy ? "0.35" : "1";
+        marker.setLngLat([peer.lng, peer.lat]);
+        const button = marker.getElement() as HTMLButtonElement;
+        button.disabled = peer.busy || !canConnect;
+        button.dataset.busy = String(peer.busy);
+        const label = peer.busy ? "Person is in a conversation" : "Connect with this person";
+        button.title = label;
+        button.setAttribute("aria-label", label);
       }
 
       // Drop markers for peers that went offline / got filtered out.
@@ -151,26 +163,43 @@ export default function WorldMap({
     return () => {
       cancelled = true;
     };
-  }, [peers, ready]);
+  }, [peers, ready, canConnect]);
+
+  const available = peers.filter((peer) => !peer.busy).length;
+
+  function recenter() {
+    if (!me) return;
+    mapRef.current?.easeTo({
+      center: [me.lng, me.lat],
+      zoom: 1.6,
+    });
+  }
 
   return (
-    <div className="absolute inset-0">
-      <div ref={containerRef} className="h-full w-full bg-zinc-900" />
-
-      {!TOKEN && (
-        <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
-          <p className="max-w-md rounded-lg bg-zinc-800 p-4 text-sm text-zinc-200">
-            Set{" "}
-            <code className="text-emerald-400">NEXT_PUBLIC_MAPBOX_TOKEN</code> in{" "}
-            <code>.env</code> to load the map.
-          </p>
+    <section className={`map-frame ${styles.frame}`} aria-label="Live globe">
+      <div ref={containerRef} className="map-canvas" />
+      {!ready && (
+        <div className="map-feedback" role="status">
+          {!TOKEN ? "Mapbox isn’t configured." : mapError ? "The globe couldn’t load. Try refreshing." : "Loading the globe…"}
         </div>
       )}
-
-      {/* Online count */}
-      <div className="absolute bottom-4 left-4 rounded-full bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-300 backdrop-blur">
-        {peers.length} online
-      </div>
-    </div>
+      <aside className="map-info">
+        <div className="map-info-meta">
+          <p className="eyebrow map-status"><span data-status={status} />{
+            status === "online" ? "Live now" : status === "retrying" ? "Reconnecting" : "Joining"
+          }</p>
+          {status === "online" && <span className="map-count">{available} available</span>}
+        </div>
+        <h1>Explore the globe</h1>
+        <p>{status !== "online" ? "Checking who’s around…" : available > 0
+          ? "Select a purple dot to say hello."
+          : "Stay online to see who drops in."}</p>
+      </aside>
+      {ready && me && (
+        <button type="button" className="action action-secondary map-recenter" onClick={recenter}>
+          <span aria-hidden="true">◎</span> Recenter
+        </button>
+      )}
+    </section>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Brand from "./components/Brand";
 import EntryGate from "./components/EntryGate";
 import WorldMap from "./components/WorldMap";
 import ConnectionPrompt from "./components/ConnectionPrompt";
@@ -24,7 +25,8 @@ const REQUEST_TIMEOUT_MS = 30_000;
 
 export default function Home() {
   const [phase, setPhase] = useState<"gate" | "live">("gate");
-  const [sessionId] = useState(() => crypto.randomUUID());
+  const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
+  const [mapStatus, setMapStatus] = useState<"loading" | "online" | "retrying">("loading");
   const [peers, setPeers] = useState<PeerDot[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,11 +52,13 @@ export default function Home() {
 
   const peerRef = useRef<PeerSession | null>(null);
   const msgId = useRef(0);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function showNotice(text: string) {
     setNotice(text);
-    window.setTimeout(() => setNotice(null), 3500);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), 3500);
   }
 
   function addMessage(mine: boolean, text: string) {
@@ -279,9 +283,12 @@ export default function Home() {
       try {
         const data = await poll(sessionId);
         if (!active) return;
+        setMapStatus("online");
         setPeers(data.peers);
         for (const s of data.signals) processSignalRef.current(s);
-      } catch {}
+      } catch {
+        if (active) setMapStatus("retrying");
+      }
       if (active) timer = setTimeout(tick, POLL_INTERVAL_MS);
     };
     tick();
@@ -304,9 +311,22 @@ export default function Home() {
   }, [sessionId, phase]);
 
   async function handleReady(lat: number, lng: number) {
-    setMyLocation({ lat, lng });
     await join(sessionId, lat, lng);
+    setMyLocation({ lat, lng });
     setPhase("live");
+  }
+
+  function goOffline() {
+    const current = connRef.current;
+    if (current.kind === "incoming") declineIncoming();
+    else if (current.kind === "requesting") cancelRequest();
+    else endConnection();
+    leave(sessionId);
+    setPeers([]);
+    setMapStatus("loading");
+    setSessionId(crypto.randomUUID());
+    setNotice(null);
+    setPhase("gate");
   }
 
   if (phase === "gate") {
@@ -316,80 +336,88 @@ export default function Home() {
   const inChat = conn.kind === "connecting" || conn.kind === "connected";
 
   return (
-    <main className="fixed inset-0 overflow-hidden">
-      <WorldMap
-        peers={peers}
-        me={myLocation}
-        onPeerClick={requestConnection}
-        canConnect={conn.kind === "idle"}
-      />
-
-      {notice && (
-        <div className="absolute left-1/2 top-20 z-30 -translate-x-1/2 rounded-full bg-zinc-800/90 px-4 py-2 text-sm text-zinc-100 shadow-lg backdrop-blur">
-          {notice}
-        </div>
-      )}
-
-      {conn.kind === "requesting" && (
-        <div className="absolute left-1/2 top-20 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full bg-zinc-800/90 px-4 py-2 text-sm text-zinc-100 shadow-lg backdrop-blur">
-          <span>Requesting connection…</span>
-          <button
-            onClick={cancelRequest}
-            className="rounded-full bg-zinc-700 px-3 py-1 text-xs hover:bg-zinc-600"
-          >
-            Cancel
-          </button>
-        </div>
-      )}
-
-      {conn.kind === "incoming" && (
-        <ConnectionPrompt
-          title="A stranger wants to connect"
-          acceptLabel="Accept"
-          declineLabel="Decline"
-          onAccept={acceptIncoming}
-          onDecline={declineIncoming}
+    <main className="live-shell">
+      <header className="live-header">
+        <Brand />
+        <button className="action action-secondary" onClick={goOffline}>Go offline</button>
+      </header>
+      <div className="live-stage">
+        <WorldMap
+          peers={peers}
+          status={mapStatus}
+          me={myLocation}
+          onPeerClick={requestConnection}
+          canConnect={conn.kind === "idle" && mapStatus === "online"}
         />
-      )}
 
-      {inChat && (
-        <ChatPanel
-          messages={messages}
-          connected={conn.kind === "connected"}
-          videoBusy={video !== "none"}
-          onSend={(text) => {
-            peerRef.current?.sendChat(text);
-            addMessage(true, text);
-          }}
-          onStartVideo={startVideoRequest}
-          onEnd={endConnection}
-        />
-      )}
+        {notice && conn.kind !== "requesting" && video !== "requesting" && (
+          <div className="live-toast" role="status">
+            {notice}
+          </div>
+        )}
 
-      {video === "requesting" && (
-        <div className="absolute bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-full bg-zinc-800/90 px-4 py-2 text-sm text-zinc-100 shadow-lg backdrop-blur">
-          Waiting for stranger to accept video…
-        </div>
-      )}
+        {conn.kind === "requesting" && (
+          <div className="live-toast">
+            <span role="status">Waiting for a reply…</span>
+            <button
+              onClick={cancelRequest}
+              className="action action-secondary"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
 
-      {video === "incoming" && (
-        <ConnectionPrompt
-          title="Start video call?"
-          subtitle="The stranger wants to turn on video."
-          acceptLabel="Accept"
-          declineLabel="Decline"
-          onAccept={acceptVideo}
-          onDecline={declineVideo}
-        />
-      )}
+        {conn.kind === "incoming" && (
+          <ConnectionPrompt
+            title="Someone wants to say hello"
+            subtitle="Accept to open a private chat."
+            acceptLabel="Accept"
+            declineLabel="Decline"
+            onAccept={acceptIncoming}
+            onDecline={declineIncoming}
+          />
+        )}
 
-      {video === "active" && (
-        <VideoPanel
-          localStream={localStream}
-          remoteStream={remoteStream}
-          onEnd={endVideo}
-        />
-      )}
+        {inChat && (
+          <ChatPanel
+            messages={messages}
+            connected={conn.kind === "connected"}
+            videoBusy={video !== "none"}
+            onSend={(text) => {
+              peerRef.current?.sendChat(text);
+              addMessage(true, text);
+            }}
+            onStartVideo={startVideoRequest}
+            onEnd={endConnection}
+          />
+        )}
+
+        {video === "requesting" && (
+          <div className="live-toast" role="status">
+            Waiting for them to accept video…
+          </div>
+        )}
+
+        {video === "incoming" && (
+          <ConnectionPrompt
+            title="Start video call?"
+            subtitle="The stranger wants to turn on video."
+            acceptLabel="Accept"
+            declineLabel="Decline"
+            onAccept={acceptVideo}
+            onDecline={declineVideo}
+          />
+        )}
+
+        {video === "active" && (
+          <VideoPanel
+            localStream={localStream}
+            remoteStream={remoteStream}
+            onEnd={endVideo}
+          />
+        )}
+      </div>
     </main>
   );
 }

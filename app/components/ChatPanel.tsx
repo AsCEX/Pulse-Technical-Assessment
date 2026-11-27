@@ -27,7 +27,7 @@ export default function ChatPanel({
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    endRef.current?.scrollIntoView({ block: "nearest" });
   }, [messages]);
 
   function submit(e: React.FormEvent) {
@@ -39,72 +39,43 @@ export default function ChatPanel({
   }
 
   return (
-    <div className="absolute inset-y-0 right-0 z-20 flex w-full max-w-md flex-col border-l border-zinc-800 bg-zinc-950 text-zinc-100 shadow-2xl">
-      <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-        <div>
-          <p className="font-semibold">Stranger</p>
-          <p className="text-xs text-zinc-500">
-            {connected ? "Connected" : "Connecting…"}
-          </p>
+    <section className="chat-panel" aria-label="Private conversation">
+      <header className="chat-header">
+        <span className="conversation-icon" aria-hidden="true">◎</span>
+        <div className="chat-heading">
+          <h2>Private chat</h2>
+          <p role="status">{connected ? "Connected" : "Connecting…"}</p>
         </div>
-        <div className="flex gap-2">
-          <button
-            onClick={onStartVideo}
-            disabled={!connected || videoBusy}
-            className="rounded-full border border-zinc-700 px-3 py-1.5 text-sm hover:border-zinc-500 disabled:opacity-40"
-          >
-            Video
-          </button>
-          <button
-            onClick={onEnd}
-            className="rounded-full bg-red-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-400"
-          >
-            End
-          </button>
-        </div>
+        <button className="action action-secondary" onClick={onStartVideo} disabled={!connected || videoBusy}>Video</button>
+        <button className="action action-danger" onClick={onEnd}>End</button>
       </header>
 
-      <div className="flex-1 space-y-2 overflow-y-auto p-4">
+      <div className="chat-history" role="log" aria-label="Messages">
         {messages.length === 0 && (
-          <p className="mt-8 text-center text-sm text-zinc-500">
-            Say hello. Messages are peer-to-peer and never stored.
-          </p>
+          <div className="chat-empty">
+            <p>{connected ? "It starts with hello." : "Opening your conversation…"}</p>
+            <span>Messages go directly between you and your peer.</span>
+          </div>
         )}
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            className={`flex ${m.mine ? "justify-end" : "justify-start"}`}
-          >
-            <span
-              className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
-                m.mine
-                  ? "bg-emerald-400 text-zinc-950"
-                  : "bg-zinc-800 text-zinc-100"
-              }`}
-            >
-              {m.text}
-            </span>
+        {messages.map((message) => (
+          <div key={message.id} className="chat-bubble" data-mine={message.mine}>
+            <span className="sr-only">{message.mine ? "You: " : "Peer: "}</span>
+            {message.text}
           </div>
         ))}
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={submit} className="flex gap-2 border-t border-zinc-800 p-3">
+      <form onSubmit={submit} className="chat-form">
         <input
+          aria-label="Message"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={connected ? "Type a message…" : "Connecting…"}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder={connected ? "Write a message…" : "Connecting…"}
           disabled={!connected}
-          className="flex-1 rounded-full bg-zinc-900 px-4 py-2 text-sm outline-none placeholder:text-zinc-600 focus:ring-1 focus:ring-emerald-400 disabled:opacity-50"
         />
-        <button
-          type="submit"
-          disabled={!connected || !draft.trim()}
-          className="rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-zinc-950 disabled:opacity-40"
-        >
-          Send
-        </button>
+        <button type="submit" disabled={!connected || !draft.trim()} className="action action-primary">Send</button>
       </form>
-    </div>
+    </section>
   );
 }

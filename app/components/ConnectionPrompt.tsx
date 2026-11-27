@@ -1,7 +1,7 @@
 "use client";
 
-// Reusable centered prompt for "someone wants to connect" and
-// "someone wants to start video".
+import { useEffect, useId, useRef } from "react";
+
 export default function ConnectionPrompt({
   title,
   subtitle,
@@ -17,26 +17,34 @@ export default function ConnectionPrompt({
   onAccept: () => void;
   onDecline: () => void;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 p-6">
-      <div className="w-full max-w-xs rounded-2xl bg-zinc-900 p-6 text-center text-zinc-100 shadow-xl">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        {subtitle && <p className="mt-1 text-sm text-zinc-400">{subtitle}</p>}
-        <div className="mt-5 flex gap-3">
-          <button
-            onClick={onDecline}
-            className="flex-1 rounded-full border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-300 hover:border-zinc-500"
-          >
-            {declineLabel}
-          </button>
-          <button
-            onClick={onAccept}
-            className="flex-1 rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-300"
-          >
-            {acceptLabel}
-          </button>
-        </div>
+    <dialog
+      ref={dialogRef}
+      className="connection-dialog"
+      aria-labelledby={titleId}
+      aria-describedby={subtitle ? descriptionId : undefined}
+      onCancel={(event) => {
+        event.preventDefault();
+        onDecline();
+      }}
+    >
+      <span className="conversation-icon" aria-hidden="true">◎</span>
+      <h2 id={titleId}>{title}</h2>
+      {subtitle && <p id={descriptionId}>{subtitle}</p>}
+      <div className="dialog-actions">
+        <button className="action action-secondary" onClick={onDecline}>{declineLabel}</button>
+        <button className="action action-primary" onClick={onAccept}>{acceptLabel}</button>
       </div>
-    </div>
+    </dialog>
   );
 }

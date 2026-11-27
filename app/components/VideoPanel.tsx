@@ -27,37 +27,19 @@ export default function VideoPanel({
   }, [remoteStream]);
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-black">
-      <div className="relative flex-1">
-        {/* Remote (full screen) */}
-        <video
-          ref={remoteRef}
-          autoPlay
-          playsInline
-          className="h-full w-full bg-zinc-900 object-cover"
-        />
-        {!remoteStream && (
-          <div className="absolute inset-0 flex items-center justify-center text-zinc-500">
-            Waiting for stranger&rsquo;s video…
-          </div>
-        )}
-        {/* Local (picture-in-picture) */}
-        <video
-          ref={localRef}
-          autoPlay
-          playsInline
-          muted
-          className="absolute bottom-4 right-4 h-40 w-28 rounded-lg border border-zinc-700 bg-zinc-800 object-cover"
-        />
+    <section className="video-panel" aria-label="Video call">
+      <header><span className="eyebrow"><span /> Video call</span></header>
+      <div className="video-stage">
+        <video ref={remoteRef} autoPlay playsInline aria-label="Peer video" className="remote-video" />
+        {!remoteStream && <div className="video-wait" role="status">Waiting for their video…</div>}
+        <div className="video-self">
+          <video ref={localRef} autoPlay playsInline muted aria-label="Your video" />
+          <span>You</span>
+        </div>
       </div>
-      <div className="flex justify-center bg-zinc-950 p-4">
-        <button
-          onClick={onEnd}
-          className="rounded-full bg-red-500 px-8 py-3 font-semibold text-white hover:bg-red-400"
-        >
-          End video
-        </button>
-      </div>
-    </div>
+      <footer>
+        <button className="action action-danger" onClick={onEnd}>End video</button>
+      </footer>
+    </section>
   );
 }

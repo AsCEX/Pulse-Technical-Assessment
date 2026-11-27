@@ -1,0 +1,36 @@
+.frame :global(.mapboxgl-ctrl-top-right) :global(.mapboxgl-ctrl) { margin: 1rem 1rem 0 0; }
+.frame :global(.mapboxgl-ctrl-top-right) :global(.mapboxgl-ctrl-group) {
+  border: 1px solid #594371;
+  border-radius: .75rem;
+  background: #211731;
+  box-shadow: 0 8px 22px #08051166;
+}
+.frame :global(.mapboxgl-ctrl-top-right) :global(.mapboxgl-ctrl-group) button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  color: var(--accent-strong);
+}
+.frame :global(.mapboxgl-ctrl-top-right) :global(.mapboxgl-ctrl-group) button + button { border-top-color: #594371; }
+.frame :global(.mapboxgl-ctrl-top-right) :global(.mapboxgl-ctrl-group) button:first-child { border-radius: .7rem .7rem 0 0; }
+.frame :global(.mapboxgl-ctrl-top-right) :global(.mapboxgl-ctrl-group) button:last-child { border-radius: 0 0 .7rem .7rem; }
+.frame :global(.mapboxgl-ctrl-top-right) :global(.mapboxgl-ctrl-group) button:hover:not(:disabled) { background: #39264f; }
+.frame :global(.mapboxgl-ctrl-top-right) :global(.mapboxgl-ctrl-group) button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.frame :global(.mapboxgl-ctrl-top-right) :global(.mapboxgl-ctrl-group) button:disabled { color: #a08fb8; }
+.frame :is(:global(.mapboxgl-ctrl-zoom-in), :global(.mapboxgl-ctrl-zoom-out)) :global(.mapboxgl-ctrl-icon) { background-image: none; }
+.frame :is(:global(.mapboxgl-ctrl-zoom-in), :global(.mapboxgl-ctrl-zoom-out))::before,
+.frame :global(.mapboxgl-ctrl-zoom-in)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 0;
+  border-top: 2px solid currentColor;
+  transform: translate(-50%, -50%);
+}
+.frame :global(.mapboxgl-ctrl-zoom-in)::after { transform: translate(-50%, -50%) rotate(90deg); }

@@ -1,0 +1,66 @@
+.home {
+  position: relative;
+  isolation: isolate;
+}
+
+.galaxy {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.galaxy img {
+  object-fit: cover;
+  object-position: 72% center;
+}
+
+.galaxy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, #0b091478, transparent 18%, transparent 82%, #0b0914a8),
+    linear-gradient(90deg, #0b0914ab, #0b09145c 35%, transparent 66%);
+}
+
+.globe {
+  position: absolute;
+  inset: 0;
+}
+
+.globe::after {
+  content: "";
+  position: absolute;
+  inset: -8%;
+  background: radial-gradient(circle closest-side at 49% 49%, transparent 70%, #9c61ff29 76%, transparent 94%);
+}
+
+.globe::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 29% 24%, #d5b3ff24, transparent 43%),
+    radial-gradient(ellipse at 35% 30%, transparent 43%, #0603108c 75%),
+    url("/pulse-globe.webp") center / contain no-repeat;
+  mask-image: radial-gradient(circle closest-side at 49% 49%, black 87%, transparent 95%);
+}
+
+.particles {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  pointer-events: none;
+}
+
+@media (max-width: 700px) {
+  .galaxy img {
+    object-position: 80% center;
+  }
+
+  .galaxy::after {
+    background: linear-gradient(180deg, #0b0914b8, #0b09148c 40%, transparent 73%, #0b09147a);
+  }
+}
