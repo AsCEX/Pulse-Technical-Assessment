@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { Map as MapboxMap, Marker } from "mapbox-gl";
 import { AVATARS, AVATAR_COLORS, type AvatarProfile } from "@/lib/avatar";
@@ -38,6 +38,49 @@ function updateAvatarMarker(element: HTMLElement, profile: AvatarProfile, action
   if (element.getAttribute("aria-label") !== label) element.setAttribute("aria-label", label);
 }
 
+function AvatarDetails({
+  peer,
+  message,
+  onClose,
+}: {
+  peer: PeerDot;
+  message: string;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const { emoji, name } = AVATARS[peer.profile.avatar];
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={styles.avatarDetails}
+      aria-labelledby="map-avatar-details-title"
+      onClose={onClose}
+    >
+      <header className={styles.avatarDetailsHeader}>
+        <span
+          className={styles.avatarFace}
+          style={{ "--avatar-border": AVATAR_COLORS[peer.profile.color] } as CSSProperties}
+          aria-hidden="true"
+        >
+          {emoji}
+        </span>
+        <h2 id="map-avatar-details-title">{name}</h2>
+      </header>
+      {peer.profile.statusNote && <p className={styles.avatarNote} dir="auto">{peer.profile.statusNote}</p>}
+      <p className={styles.avatarAvailability}>{message}</p>
+      <form method="dialog">
+        <button className="action action-secondary">Close</button>
+      </form>
+    </dialog>
+  );
+}
+
 export default function WorldMap({
   peers,
   status,
@@ -57,6 +100,7 @@ export default function WorldMap({
   const meMarkerRef = useRef<Marker | null>(null);
   const [ready, setReady] = useState(false);
   const [mapError, setMapError] = useState(false);
+  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
 
   // Marker click handlers are bound once, so read the live click handler +
   // connectability through refs (synced in an effect, never during render).
@@ -162,7 +206,11 @@ export default function WorldMap({
           makeAvatarMarker(el);
           el.addEventListener("click", (e) => {
             e.stopPropagation();
-            if (canConnectRef.current && !el.disabled) onPeerClickRef.current(peer.id);
+            if (canConnectRef.current && el.dataset.busy === "false") {
+              onPeerClickRef.current(peer.id);
+            } else {
+              setSelectedPeerId(peer.id);
+            }
           });
           marker = new mapboxgl.Marker({ element: el })
             .setLngLat([peer.lng, peer.lat])
@@ -171,9 +219,11 @@ export default function WorldMap({
         }
         marker.setLngLat([peer.lng, peer.lat]);
         const button = marker.getElement() as HTMLButtonElement;
-        button.disabled = peer.busy || !canConnect;
         button.dataset.busy = String(peer.busy);
-        const label = peer.busy ? "In a conversation" : canConnect ? "Connect with this person" : "Connection unavailable";
+        const opensDetails = peer.busy || !canConnect;
+        if (opensDetails) button.setAttribute("aria-haspopup", "dialog");
+        else button.removeAttribute("aria-haspopup");
+        const label = opensDetails ? "View avatar" : "Connect with this person";
         updateAvatarMarker(button, peer.profile, label);
       }
 
@@ -192,6 +242,7 @@ export default function WorldMap({
   }, [peers, ready, canConnect]);
 
   const available = peers.filter((peer) => !peer.busy).length;
+  const selectedPeer = peers.find((peer) => peer.id === selectedPeerId);
 
   function recenter() {
     if (!me) return;
@@ -217,7 +268,9 @@ export default function WorldMap({
           {status === "online" && <span className="map-count">{available} available</span>}
         </div>
         <h1>Explore the globe</h1>
-        <p>{status !== "online" ? "Checking who’s around…" : available > 0
+        <p>{status !== "online" ? "Checking who’s around…" : !canConnect
+          ? "Select an avatar to view their status."
+          : available > 0
           ? "Select an avatar to say hello."
           : "Stay online to see who drops in."}</p>
       </aside>
@@ -225,6 +278,17 @@ export default function WorldMap({
         <button type="button" className="action action-secondary map-recenter" onClick={recenter}>
           <span aria-hidden="true">◎</span> Recenter
         </button>
+      )}
+      {selectedPeer && (
+        <AvatarDetails
+          key={selectedPeer.id}
+          peer={selectedPeer}
+          message={selectedPeer.busy ? "This person is in a conversation."
+            : status !== "online" ? "Pulse is reconnecting."
+            : canConnect ? "Available to chat."
+            : "Finish your current connection before starting another."}
+          onClose={() => setSelectedPeerId(null)}
+        />
       )}
     </section>
   );

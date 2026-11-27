@@ -110,3 +110,44 @@
   top: calc(100% + .2rem);
   font-weight: 650;
 }
+
+.avatarDetails {
+  position: fixed;
+  inset: 0;
+  width: min(22rem, calc(100% - 2rem));
+  margin: auto;
+  padding: 1.2rem;
+  border: 1px solid #594371;
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 24px 80px #08060cb0;
+}
+
+.avatarDetails::backdrop {
+  background: #09061380;
+}
+
+.avatarDetailsHeader {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.avatarDetailsHeader .avatarFace {
+  width: 2.65rem;
+  height: 2.65rem;
+}
+
+.avatarNote {
+  margin-top: .75rem;
+  overflow-wrap: anywhere;
+}
+
+.avatarAvailability {
+  margin-block: .75rem 1rem;
+  color: var(--muted);
+  font-size: .875rem;
+}
