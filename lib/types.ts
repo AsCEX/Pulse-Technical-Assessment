@@ -4,6 +4,7 @@
 export type SignalType =
   | "request" // connection request (tap a dot)
   | "accept" // recipient accepted
+  | "cancel" // requester withdrew an invitation
   | "decline" // recipient declined (or auto-declined while busy)
   | "offer" // WebRTC SDP offer
   | "answer" // WebRTC SDP answer

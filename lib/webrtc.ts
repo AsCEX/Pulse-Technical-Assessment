@@ -12,6 +12,7 @@ interface PeerCallbacks {
   onRemoteStream: (stream: MediaStream | null) => void;
   onConnectionState: (state: RTCPeerConnectionState) => void;
   onChannelOpen: () => void;
+  onNegotiationError: () => void;
 }
 
 const ICE_CONFIG: RTCConfiguration = {
@@ -47,6 +48,8 @@ export class PeerSession {
         if (this.pc.localDescription) {
           this.cb.onSignal("offer", JSON.stringify(this.pc.localDescription));
         }
+      } catch {
+        if (!this.closed) this.cb.onNegotiationError();
       } finally {
         this.makingOffer = false;
       }
@@ -90,6 +93,7 @@ export class PeerSession {
     const data = JSON.parse(payload);
 
     if (type === "ice") {
+      if (this.ignoreOffer) return;
       if (!this.pc.remoteDescription) {
         this.pendingCandidates.push(data);
         return;
@@ -107,8 +111,8 @@ export class PeerSession {
     this.ignoreOffer = !this.polite && offerCollision;
     if (this.ignoreOffer) return;
 
-    await this.flushPendingCandidates();
     await this.pc.setRemoteDescription(desc);
+    await this.flushPendingCandidates();
     if (desc.type === "offer") {
       await this.pc.setLocalDescription();
       if (this.pc.localDescription) {
@@ -129,7 +133,7 @@ export class PeerSession {
   }
 
   sendChat(text: string) {
-    this.safeSend({ t: "msg", text });
+    this.safeSend({ t: "chat", text });
   }
 
   sendControl(ctrl: PeerControl) {

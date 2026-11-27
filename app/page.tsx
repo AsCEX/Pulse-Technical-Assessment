@@ -22,6 +22,7 @@ type Conn =
 type VideoState = "none" | "requesting" | "incoming" | "active";
 
 const REQUEST_TIMEOUT_MS = 30_000;
+const CONNECTION_TIMEOUT_MS = 25_000;
 
 export default function Home() {
   const [phase, setPhase] = useState<"gate" | "live">("gate");
@@ -77,24 +78,51 @@ export default function Home() {
     if (message) showNotice(message);
   }
 
+  function notifyPeer(peerId: string, type: "cancel" | "decline" | "end") {
+    void sendSignal(sessionId, peerId, type).catch(() => {});
+  }
+
   function startPeer(peerId: string, initiator: boolean) {
-    const ps = new PeerSession(initiator, {
-      onSignal: (type: DescType, payload: string) => {
-        void sendSignal(sessionId, peerId, type, payload);
-      },
-      onChat: (text) => addMessage(false, text),
-      onControl: (ctrl) => handleControl(ctrl),
-      onRemoteStream: (stream) => setRemoteStream(stream),
-      onConnectionState: (state) => {
-        if (state === "failed") {
-          teardown("Connection failed (network).");
-        }
-      },
-      onChannelOpen: () => {
-        setConn({ kind: "connected", peerId });
-      },
-    });
+    if (requestTimer.current) clearTimeout(requestTimer.current);
+    setConn({ kind: "connecting", peerId });
+
+    const fail = (message: string) => {
+      if (peerRef.current !== ps) return;
+      notifyPeer(peerId, "end");
+      teardown(message);
+    };
+    let ps: PeerSession;
+    try {
+      ps = new PeerSession(initiator, {
+        onSignal: (type: DescType, payload: string) => {
+          void sendSignal(sessionId, peerId, type, payload).catch(() => {
+            if (type !== "ice") fail("Couldn’t exchange connection details. Try again.");
+          });
+        },
+        onChat: (text) => addMessage(false, text),
+        onControl: (ctrl) => handleControl(ctrl),
+        onRemoteStream: (stream) => setRemoteStream(stream),
+        onConnectionState: (state) => {
+          if (state === "failed") fail("Couldn’t establish a direct connection.");
+        },
+        onNegotiationError: () => fail("Couldn’t set up the connection. Try again."),
+        onChannelOpen: () => {
+          if (peerRef.current !== ps) return;
+          if (requestTimer.current) clearTimeout(requestTimer.current);
+          setConn({ kind: "connected", peerId });
+        },
+      });
+    } catch {
+      notifyPeer(peerId, initiator ? "end" : "decline");
+      teardown("This browser couldn’t start a peer connection.");
+      return;
+    }
     peerRef.current = ps;
+    requestTimer.current = setTimeout(
+      () => fail("Connection timed out. Try again."),
+      CONNECTION_TIMEOUT_MS,
+    );
+    return ps;
   }
 
   function handleControl(ctrl: PeerControl) {
@@ -134,14 +162,17 @@ export default function Home() {
 
   function requestConnection(peerId: string) {
     if (connRef.current.kind !== "idle") return;
-    setConn({ kind: "requesting", peerId });
-    void sendSignal(sessionId, peerId, "request");
+    const request = { kind: "requesting", peerId } as const;
+    setConn(request);
+    void sendSignal(sessionId, peerId, "request").catch(() => {
+      if (connRef.current === request) teardown("Couldn’t send the invitation. Try again.");
+    });
     requestTimer.current = setTimeout(() => {
       if (
         connRef.current.kind === "requesting" &&
         connRef.current.peerId === peerId
       ) {
-        void sendSignal(sessionId, peerId, "end");
+        notifyPeer(peerId, "cancel");
         teardown("No answer.");
       }
     }, REQUEST_TIMEOUT_MS);
@@ -149,7 +180,7 @@ export default function Home() {
 
   function cancelRequest() {
     if (connRef.current.kind === "requesting") {
-      void sendSignal(sessionId, connRef.current.peerId, "end");
+      notifyPeer(connRef.current.peerId, "cancel");
     }
     teardown();
   }
@@ -157,21 +188,25 @@ export default function Home() {
   function acceptIncoming() {
     if (connRef.current.kind !== "incoming") return;
     const peerId = connRef.current.peerId;
-    startPeer(peerId, false);
-    void sendSignal(sessionId, peerId, "accept");
-    setConn({ kind: "connecting", peerId });
+    const peer = startPeer(peerId, false);
+    if (!peer) return;
+    void sendSignal(sessionId, peerId, "accept").catch(() => {
+      if (peerRef.current !== peer) return;
+      notifyPeer(peerId, "end");
+      teardown("Couldn’t accept the invitation. Try again.");
+    });
   }
 
   function declineIncoming() {
     if (connRef.current.kind !== "incoming") return;
-    void sendSignal(sessionId, connRef.current.peerId, "decline");
+    notifyPeer(connRef.current.peerId, "decline");
     setConn({ kind: "idle" });
   }
 
   function endConnection() {
     const c = connRef.current;
     if (c.kind === "connecting" || c.kind === "connected") {
-      void sendSignal(sessionId, c.peerId, "end");
+      notifyPeer(c.peerId, "end");
     }
     teardown();
   }
@@ -218,16 +253,14 @@ export default function Home() {
         if (connRef.current.kind === "idle") {
           setConn({ kind: "incoming", peerId: sig.fromId });
         } else {
-          void sendSignal(sessionId, sig.fromId, "decline");
+          notifyPeer(sig.fromId, "decline");
         }
         break;
       }
       case "accept": {
         const c = connRef.current;
         if (c.kind === "requesting" && c.peerId === sig.fromId) {
-          if (requestTimer.current) clearTimeout(requestTimer.current);
           startPeer(sig.fromId, true);
-          setConn({ kind: "connecting", peerId: sig.fromId });
         }
         break;
       }
@@ -246,10 +279,22 @@ export default function Home() {
         const peerId =
           c.kind === "connecting" || c.kind === "connected" ? c.peerId : null;
         if (peerRef.current && peerId === sig.fromId) {
-          void peerRef.current.handleSignal(
-            sig.type as DescType,
-            sig.payload ?? "",
-          );
+          const peer = peerRef.current;
+          void peer.handleSignal(sig.type as DescType, sig.payload ?? "").catch(() => {
+            if (peerRef.current !== peer) return;
+            notifyPeer(sig.fromId, "end");
+            teardown("Couldn’t process the connection details. Try again.");
+          });
+        }
+        break;
+      }
+      case "cancel": {
+        const c = connRef.current;
+        if (c.kind === "incoming" && c.peerId === sig.fromId) {
+          teardown("Invitation withdrawn.");
+        } else if (c.kind === "connecting" && c.peerId === sig.fromId) {
+          notifyPeer(sig.fromId, "end");
+          teardown("Invitation withdrawn.");
         }
         break;
       }
@@ -257,6 +302,7 @@ export default function Home() {
         const c = connRef.current;
         if (
           (c.kind === "incoming" ||
+            c.kind === "requesting" ||
             c.kind === "connecting" ||
             c.kind === "connected") &&
           c.peerId === sig.fromId
