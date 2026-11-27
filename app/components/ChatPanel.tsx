@@ -1,7 +1,19 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 import styles from "./ChatPanel.module.css";
+
+const CHAT_EMOJIS = [
+  ["👋", "Wave"], ["😊", "Smile"], ["😂", "Laugh"], ["🥹", "Holding back tears"],
+  ["💜", "Purple heart"], ["✨", "Sparkles"], ["🙌", "Raised hands"], ["👍", "Thumbs up"],
+  ["🌍", "Globe"], ["🦊", "Fox"], ["🐸", "Frog"], ["🎉", "Party popper"],
+];
+
+const ONION_HEAD_STICKERS = [
+  ["hi", "Wave"], ["happy", "Happy"], ["cheer", "Cheer"], ["love", "Love"],
+  ["shock", "Surprised"], ["crying", "Crying"], ["cool", "Cool"], ["embarrassed", "Embarrassed"],
+] as const;
 
 export interface ChatMessage {
   id: number;
@@ -25,8 +37,14 @@ export default function ChatPanel({
   onEnd: () => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [pickerMode, setPickerMode] = useState<"emoji" | "gif">("emoji");
   const [minimizedAt, setMinimizedAt] = useState<number | null>(null);
   const panelId = useId();
+  const emojiId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const emojiButtonRef = useRef<HTMLButtonElement>(null);
+  const emojiPickerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const minimizeRef = useRef<HTMLButtonElement>(null);
   const restoreRef = useRef<HTMLButtonElement>(null);
@@ -44,9 +62,34 @@ export default function ChatPanel({
     (minimized ? restoreRef : minimizeRef).current?.focus();
   }, [minimized]);
 
+  useEffect(() => {
+    if (emojiOpen) emojiPickerRef.current?.querySelector("button")?.focus();
+  }, [emojiOpen]);
+
   function toggleChat() {
     moveFocus.current = true;
+    setEmojiOpen(false);
     setMinimizedAt(minimized ? null : messages.length);
+  }
+
+  function insertEmoji(emoji: string) {
+    const input = inputRef.current;
+    if (!input || !connected) return;
+    const start = input.selectionStart ?? draft.length;
+    const end = input.selectionEnd ?? start;
+    setDraft(draft.slice(0, start) + emoji + draft.slice(end));
+    setEmojiOpen(false);
+    input.focus();
+    requestAnimationFrame(() => {
+      inputRef.current?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  }
+
+  function sendSticker(id: string) {
+    if (!connected) return;
+    onSend(`:onion-${id}:`);
+    setEmojiOpen(false);
+    emojiButtonRef.current?.focus();
   }
 
   function submit(e: React.FormEvent) {
@@ -55,6 +98,7 @@ export default function ChatPanel({
     if (!text || !connected) return;
     onSend(text);
     setDraft("");
+    setEmojiOpen(false);
   }
 
   return (
@@ -102,24 +146,88 @@ export default function ChatPanel({
               <span>Messages go directly between you and your peer.</span>
             </div>
           )}
-          {messages.map((message) => (
-            <div key={message.id} className="chat-bubble" data-mine={message.mine}>
-              <span className="sr-only">{message.mine ? "You: " : "Peer: "}</span>
-              {message.text}
-            </div>
-          ))}
+          {messages.map((message) => {
+            const sticker = ONION_HEAD_STICKERS.find(([id]) => message.text === `:onion-${id}:`);
+            return (
+              <div key={message.id} className={`chat-bubble ${sticker ? styles.stickerMessage : ""}`} data-mine={message.mine}>
+                <span className="sr-only">{message.mine ? "You: " : "Peer: "}</span>
+                {sticker ? (
+                  <Image
+                    src={`/stickers/onion-head/${sticker[0]}.gif`}
+                    alt={`Onion Head: ${sticker[1]}`}
+                    width={64}
+                    height={64}
+                    unoptimized
+                  />
+                ) : message.text}
+              </div>
+            );
+          })}
           <div ref={endRef} />
         </div>
 
-        <form onSubmit={submit} className="chat-form">
-          <input
-            aria-label="Message"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={connected ? "Write a message…" : "Connecting…"}
-            disabled={!connected}
-          />
-          <button type="submit" disabled={!connected || !draft.trim()} className="action action-primary">Send</button>
+        <form
+          onSubmit={submit}
+          className={`chat-form ${styles.composer}`}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !emojiOpen) return;
+            event.preventDefault();
+            setEmojiOpen(false);
+            emojiButtonRef.current?.focus();
+          }}
+        >
+          <div id={emojiId} className={styles.picker} hidden={!emojiOpen} role="group" aria-label="Emoji and GIF picker" ref={emojiPickerRef}>
+            <div className={styles.pickerModes}>
+              <button type="button" aria-pressed={pickerMode === "emoji"} onClick={() => setPickerMode("emoji")}>Emoji</button>
+              <button type="button" aria-pressed={pickerMode === "gif"} onClick={() => setPickerMode("gif")}>Onion Head GIFs</button>
+            </div>
+            {pickerMode === "emoji" ? (
+              <div className={styles.emojiPicker}>
+                {CHAT_EMOJIS.map(([emoji, name]) => (
+                  <button type="button" key={emoji} title={name} aria-label={name} onClick={() => insertEmoji(emoji)}>
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <>
+                <div className={styles.stickerPicker}>
+                  {ONION_HEAD_STICKERS.map(([id, name]) => (
+                    <button type="button" key={id} title={name} aria-label={`Send Onion Head: ${name}`} onClick={() => sendSticker(id)}>
+                      <Image src={`/stickers/onion-head/${id}.gif`} alt="" width={44} height={44} unoptimized />
+                    </button>
+                  ))}
+                </div>
+                <p className={styles.stickerCredit}>
+                  Onion Head by Ethan Liu · <a href="https://www.adiumxtras.com/index.php?a=xtras&xtra_id=5003" target="_blank" rel="noreferrer">Source</a>
+                  {" · "}<a href="https://creativecommons.org/share-your-work/cclicenses/" target="_blank" rel="noreferrer">CC BY-NC-ND</a>
+                </p>
+              </>
+            )}
+          </div>
+          <div className={styles.composerRow}>
+            <button
+              ref={emojiButtonRef}
+              type="button"
+              className={`action action-secondary ${styles.emojiToggle}`}
+              aria-label="Emoji and GIF picker"
+              aria-expanded={emojiOpen}
+              aria-controls={emojiId}
+              disabled={!connected}
+              onClick={() => setEmojiOpen(!emojiOpen)}
+            >
+              <span aria-hidden="true">☺</span>
+            </button>
+            <input
+              ref={inputRef}
+              aria-label="Message"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={connected ? "Write a message…" : "Connecting…"}
+              disabled={!connected}
+            />
+            <button type="submit" disabled={!connected || !draft.trim()} className="action action-primary">Send</button>
+          </div>
         </form>
       </section>
     </>

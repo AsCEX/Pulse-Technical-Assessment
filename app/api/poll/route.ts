@@ -1,4 +1,4 @@
-import { DEFAULT_AVATAR_PROFILE, parseAvatarProfile } from "@/lib/avatar";
+import { DEFAULT_AVATAR_PROFILE, limitStatusNote, parseAvatarProfile } from "@/lib/avatar";
 import { credentials, isLive, json, lockGuests, ownsSession, purgeExpired, unauthorized } from "@/lib/guest-session";
 import { MIN_POLL_INTERVAL_MS, STALE_MS, SIGNAL_TTL_MS } from "@/lib/presence";
 import { prisma } from "@/lib/prisma";
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
     const response: PollResponse = {
       peers: peers.map(({ avatar, color, statusNote, ...peer }) => ({
         ...peer,
-        profile: parseAvatarProfile({ avatar, color, statusNote }) ?? DEFAULT_AVATAR_PROFILE,
+        profile: parseAvatarProfile({ avatar, color, statusNote: limitStatusNote(statusNote) }) ?? DEFAULT_AVATAR_PROFILE,
       })),
       signals: inbox.map((signal) => ({
         id: signal.id,

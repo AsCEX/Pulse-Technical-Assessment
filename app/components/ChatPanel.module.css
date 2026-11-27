@@ -33,3 +33,103 @@
   color: var(--background);
   text-align: center;
 }
+
+.composer {
+  flex-direction: column;
+}
+
+.composerRow {
+  display: flex;
+  align-items: stretch;
+  gap: .5rem;
+}
+
+.emojiToggle {
+  width: 2.65rem;
+  padding-inline: .45rem;
+  color: var(--accent-strong);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.emojiToggle[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: #302442;
+}
+
+.picker {
+  padding: .35rem;
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: #1b1528;
+}
+
+.picker[hidden] {
+  display: none;
+}
+
+.pickerModes {
+  display: flex;
+  gap: .25rem;
+  margin-bottom: .35rem;
+}
+
+.pickerModes button {
+  min-height: 2.25rem;
+  padding-inline: .6rem;
+  border-radius: .45rem;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.pickerModes button[aria-pressed="true"] {
+  background: #39264f;
+  color: var(--foreground);
+}
+
+.emojiPicker,
+.stickerPicker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(2.5rem, 1fr));
+  gap: .25rem;
+}
+
+.stickerPicker {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.emojiPicker button {
+  min-height: 2.5rem;
+  border-radius: .45rem;
+  font-size: 1.25rem;
+}
+
+.stickerPicker button {
+  display: grid;
+  min-height: 3rem;
+  place-items: center;
+  border-radius: .45rem;
+}
+
+.picker button:hover,
+.picker button:focus-visible {
+  background: #39264f;
+}
+
+.stickerPicker img,
+.stickerMessage img {
+  object-fit: contain;
+}
+
+.stickerCredit {
+  margin: .3rem .25rem .15rem;
+  color: var(--muted);
+  font-size: .75rem;
+}
+
+.stickerCredit a { text-decoration: underline; }
+
+.panel .stickerMessage[data-mine] {
+  background: transparent;
+  padding: .15rem;
+}

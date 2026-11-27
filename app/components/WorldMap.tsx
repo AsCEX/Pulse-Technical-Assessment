@@ -18,14 +18,11 @@ function makeAvatarMarker(element: HTMLElement, mine = false) {
   bubble.className = styles.avatarBubble;
   bubble.setAttribute("aria-hidden", "true");
   bubble.dir = "auto";
-  element.append(avatar, bubble);
-  if (mine) {
-    const label = document.createElement("span");
-    label.className = styles.avatarSelf;
-    label.setAttribute("aria-hidden", "true");
-    label.textContent = "You";
-    element.append(label);
-  }
+  const label = document.createElement("span");
+  label.className = mine ? styles.avatarSelf : styles.avatarBusy;
+  label.setAttribute("aria-hidden", "true");
+  label.textContent = mine ? "You" : "In chat";
+  element.append(avatar, bubble, label);
 }
 
 function updateAvatarMarker(element: HTMLElement, profile: AvatarProfile, action: string) {
@@ -223,7 +220,8 @@ export default function WorldMap({
         const opensDetails = peer.busy || !canConnect;
         if (opensDetails) button.setAttribute("aria-haspopup", "dialog");
         else button.removeAttribute("aria-haspopup");
-        const label = opensDetails ? "View avatar" : "Connect with this person";
+        const label = peer.busy ? "In chat. View avatar"
+          : opensDetails ? "View avatar" : "Connect with this person";
         updateAvatarMarker(button, peer.profile, label);
       }
 

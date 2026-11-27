@@ -2,7 +2,7 @@
 
 import { useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
-import { AVATAR_COLORS, AVATARS, parseAvatarProfile, STATUS_NOTE_LIMIT, type AvatarProfile } from "@/lib/avatar";
+import { AVATAR_COLORS, AVATARS, limitStatusNote, parseAvatarProfile, STATUS_NOTE_LIMIT, type AvatarProfile } from "@/lib/avatar";
 import Brand from "./Brand";
 import HeroParticles from "./HeroParticles";
 import styles from "./EntryGate.module.css";
@@ -19,7 +19,10 @@ export default function EntryGate({
   const [status, setStatus] = useState<"idle" | "locating" | "joining">("idle");
   const [error, setError] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [profile, setProfile] = useState(initialProfile);
+  const [profile, setProfile] = useState(() => ({
+    ...initialProfile,
+    statusNote: limitStatusNote(initialProfile.statusNote),
+  }));
 
   function enter() {
     setError("");
@@ -153,13 +156,12 @@ export default function EntryGate({
               </div>
             </fieldset>
             <label className={styles.statusField}>
-              <span>Status note <small>· Public · Optional</small></span>
+              <span>Status note <small>· Public · {STATUS_NOTE_LIMIT} characters max</small></span>
               <input
                 type="text"
                 placeholder="Up for a quick hello"
-                maxLength={STATUS_NOTE_LIMIT}
                 value={profile.statusNote}
-                onChange={(event) => setProfile({ ...profile, statusNote: event.target.value })}
+                onChange={(event) => setProfile({ ...profile, statusNote: limitStatusNote(event.target.value) })}
               />
             </label>
           </fieldset>

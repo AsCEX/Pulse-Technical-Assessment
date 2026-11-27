@@ -25,7 +25,17 @@ export type AvatarProfile = {
 };
 
 export const DEFAULT_AVATAR_PROFILE: AvatarProfile = { avatar: "fox", color: "lavender", statusNote: "" };
-export const STATUS_NOTE_LIMIT = 48;
+export const STATUS_NOTE_LIMIT = 32;
+const statusSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+export function limitStatusNote(note: string): string {
+  let count = 0;
+  for (const { index } of statusSegmenter.segment(note)) {
+    if (count === STATUS_NOTE_LIMIT) return note.slice(0, index);
+    count++;
+  }
+  return note;
+}
 
 export function parseAvatarProfile(value: unknown): AvatarProfile | null {
   if (value === undefined) return DEFAULT_AVATAR_PROFILE;
@@ -34,7 +44,7 @@ export function parseAvatarProfile(value: unknown): AvatarProfile | null {
   if (
     typeof avatar !== "string" || !Object.hasOwn(AVATARS, avatar) ||
     typeof color !== "string" || !Object.hasOwn(AVATAR_COLORS, color) ||
-    typeof statusNote !== "string" || statusNote.length > STATUS_NOTE_LIMIT ||
+    typeof statusNote !== "string" || limitStatusNote(statusNote) !== statusNote ||
     /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(statusNote)
   ) return null;
 
