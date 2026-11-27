@@ -12,11 +12,19 @@ datasource db {
 }
 
 model Presence {
-  id       String   @id // client-generated session uuid
-  lat      Float // ALREADY privacy-offset coords (raw is never stored)
-  lng      Float
-  busy     Boolean  @default(false) // true while in an active connection
-  lastSeen DateTime
+  id           String    @id // public, server-generated session identifier
+  lat          Float // ALREADY privacy-offset coords (raw is never stored)
+  lng          Float
+  busy         Boolean   @default(false) // true while in an active connection
+  lastSeen     DateTime
+  tokenHash    String? // null only for sessions created before authentication
+  pendingTo    String?
+  pendingAt    DateTime?
+  connectedTo  String?
+  lastInviteAt DateTime?
+  avatar       String    @default("fox")
+  color        String    @default("lavender")
+  statusNote   String    @default("")
 
   @@index([lastSeen])
 }
@@ -30,5 +38,6 @@ model Signal {
   payload   String? // JSON string (SDP / ICE candidate)
   createdAt DateTime @default(now())
 
-  @@index([toId])
+  @@index([toId, createdAt])
+  @@index([createdAt])
 }

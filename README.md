@@ -59,15 +59,20 @@ one dot to connect, accept, chat, and start video.
 2. Copy `.env.example` to `.env` and fill in your own credentials:
    - A free Postgres database — [Neon](https://neon.tech) or Vercel Postgres.
    - A free [Mapbox token](https://account.mapbox.com/access-tokens/).
-3. Create the tables:
+3. Apply the database migrations:
    ```bash
-   npx prisma db push
+   npx prisma migrate deploy
    ```
 4. Run it:
    ```bash
    npm run dev
    ```
    Open http://localhost:3000.
+
+If an existing database was created with `prisma db push` and has no migration
+history, verify that its schema matches the original checked-in migration before
+marking `20260608183826_initialized` as applied with `prisma migrate resolve
+--applied 20260608183826_initialized`. Then run `prisma migrate deploy`.
 
 ### Testing with two users
 

@@ -1,0 +1,35 @@
+.panel[hidden] {
+  display: none;
+}
+
+.header {
+  flex-wrap: wrap;
+}
+
+.minimize {
+  min-width: 2.65rem;
+  padding-inline: .65rem;
+}
+
+.minimize span {
+  width: .75rem;
+  border-top: 2px solid currentColor;
+}
+
+.restore {
+  position: absolute;
+  right: 1rem;
+  bottom: 2rem;
+  z-index: 20;
+  border-color: #725b98;
+  box-shadow: 0 8px 22px #08051180;
+}
+
+.unread {
+  min-width: 1.35rem;
+  padding: 0 .35rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--background);
+  text-align: center;
+}

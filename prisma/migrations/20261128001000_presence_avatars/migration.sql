@@ -1,0 +1,4 @@
+ALTER TABLE "Presence"
+ADD COLUMN "avatar" TEXT NOT NULL DEFAULT 'fox',
+ADD COLUMN "color" TEXT NOT NULL DEFAULT 'lavender',
+ADD COLUMN "statusNote" TEXT NOT NULL DEFAULT '';

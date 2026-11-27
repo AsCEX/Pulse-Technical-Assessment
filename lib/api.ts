@@ -1,52 +1,43 @@
-// Client-side helpers for talking to the coordination API.
+import type { AvatarProfile } from "@/lib/avatar";
 import type { PollResponse, SignalType } from "@/lib/types";
 
-export async function join(
-  id: string,
-  lat: number,
-  lng: number,
-): Promise<void> {
+export class SessionExpiredError extends Error {}
+
+export async function join(lat: number, lng: number, profile: AvatarProfile): Promise<string> {
   const res = await fetch("/api/join", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id, lat, lng }),
+    body: JSON.stringify({ lat, lng, profile }),
   });
   if (!res.ok) throw new Error(`join failed: ${res.status}`);
+  const { token } = await res.json();
+  return token;
 }
 
-export async function poll(id: string): Promise<PollResponse> {
-  const res = await fetch(`/api/poll?id=${encodeURIComponent(id)}`, {
+export async function poll(token: string): Promise<PollResponse> {
+  const res = await fetch("/api/poll", {
+    headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   });
+  if (res.status === 401) throw new SessionExpiredError();
   if (!res.ok) throw new Error(`poll failed: ${res.status}`);
   return res.json();
 }
 
-export async function sendSignal(
-  fromId: string,
-  toId: string,
-  type: SignalType,
-  payload?: string,
-): Promise<void> {
+export async function sendSignal(token: string, toId: string, type: SignalType, payload?: string): Promise<void> {
   const res = await fetch("/api/signal", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fromId, toId, type, payload }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ toId, type, payload }),
   });
   if (!res.ok) throw new Error(`signal failed: ${res.status}`);
 }
 
-// Fire-and-forget leave that survives the tab closing.
-export function leave(id: string): void {
-  const body = JSON.stringify({ id });
-  if (typeof navigator !== "undefined" && navigator.sendBeacon) {
-    navigator.sendBeacon("/api/leave", body);
-  } else {
-    void fetch("/api/leave", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      keepalive: true,
-    });
-  }
+// Keepalive allows the authenticated request to continue when the tab closes.
+export function leave(token: string): void {
+  void fetch("/api/leave", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    keepalive: true,
+  }).catch(() => {});
 }

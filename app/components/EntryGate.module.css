@@ -64,3 +64,120 @@
     background: linear-gradient(180deg, #0b0914b8, #0b09148c 40%, transparent 73%, #0b09147a);
   }
 }
+
+.profile {
+  min-width: 0;
+  max-width: 27rem;
+  margin-top: 1.25rem;
+  padding: .65rem .85rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  background: #120e1de8;
+}
+
+.profile legend,
+.statusField {
+  color: var(--foreground);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.profile > legend { padding-inline: .3rem; }
+.options { display: flex; flex-wrap: wrap; gap: .35rem; }
+.avatarOption, .colorOption { cursor: pointer; }
+.profile:disabled :is(.avatarOption, .colorOption) { cursor: default; }
+
+.avatarOption span, .colorOption span {
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: .55rem;
+}
+
+.avatarOption span {
+  width: 2.3rem;
+  height: 2.3rem;
+  background: #241a33;
+  font-size: 1.25rem;
+}
+
+.avatarOption input:checked + span { border-color: var(--accent); background: #3a2854; }
+.profile input:focus-visible + span { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+
+.colors { margin-top: .55rem; }
+.colors legend { margin-bottom: .15rem; }
+.colorOption span { width: 2rem; height: 2rem; }
+.colorOption span::before {
+  content: "";
+  width: .95rem;
+  height: .95rem;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+.colorOption input:checked + span { border-color: var(--accent); background: #2a1d3e; }
+
+.statusField { display: grid; gap: .3rem; margin-top: .55rem; }
+.statusField small { color: var(--muted); font-size: .8rem; font-weight: 400; }
+.statusField input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  padding: .45rem .6rem;
+  background: #0e0b17;
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.setupDialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(29rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid #594371;
+  border-radius: 1.1rem;
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 24px 80px #08060cb0;
+}
+
+.setupDialog::backdrop {
+  background: #090613aa;
+  backdrop-filter: blur(5px);
+}
+
+.setupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.setupHeader h2 {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -.04em;
+}
+
+.avatarPreview {
+  display: grid;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border: 2px solid var(--avatar-border);
+  border-radius: 50%;
+  background: #211731;
+  font-size: 1.5rem;
+}
+
+.setupActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: .5rem;
+  margin-top: 1rem;
+}

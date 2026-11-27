@@ -7,10 +7,12 @@ import WorldMap from "./components/WorldMap";
 import ConnectionPrompt from "./components/ConnectionPrompt";
 import ChatPanel, { type ChatMessage } from "./components/ChatPanel";
 import VideoPanel from "./components/VideoPanel";
-import { join, leave, poll, sendSignal } from "@/lib/api";
+import { join, leave, poll, sendSignal, SessionExpiredError } from "@/lib/api";
 import { PeerSession, type DescType, type PeerControl } from "@/lib/webrtc";
-import { POLL_INTERVAL_MS } from "@/lib/presence";
-import { type PeerDot, type SignalMsg } from "@/lib/types";
+import { DEFAULT_AVATAR_PROFILE, type AvatarProfile } from "@/lib/avatar";
+import { applyPrivacyOffset } from "@/lib/geo";
+import { MIN_POLL_INTERVAL_MS, POLL_INTERVAL_MS } from "@/lib/presence";
+import { type MapPresence, type PeerDot, type SignalMsg } from "@/lib/types";
 
 type Conn =
   | { kind: "idle" }
@@ -26,16 +28,16 @@ const CONNECTION_TIMEOUT_MS = 25_000;
 
 export default function Home() {
   const [phase, setPhase] = useState<"gate" | "live">("gate");
-  const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
+  const [sessionToken, setSessionToken] = useState("");
+  const [entryNotice, setEntryNotice] = useState("");
   const [mapStatus, setMapStatus] = useState<"loading" | "online" | "retrying">("loading");
   const [peers, setPeers] = useState<PeerDot[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
-  const [myLocation, setMyLocation] = useState<{ lat: number; lng: number } | null>(
-    null,
-  );
+  const [myLocation, setMyLocation] = useState<MapPresence | null>(null);
+  const [profile, setProfile] = useState(DEFAULT_AVATAR_PROFILE);
 
   const [conn, _setConn] = useState<Conn>({ kind: "idle" });
   const connRef = useRef<Conn>(conn);
@@ -79,7 +81,7 @@ export default function Home() {
   }
 
   function notifyPeer(peerId: string, type: "cancel" | "decline" | "end") {
-    void sendSignal(sessionId, peerId, type).catch(() => {});
+    void sendSignal(sessionToken, peerId, type).catch(() => {});
   }
 
   function startPeer(peerId: string, initiator: boolean) {
@@ -95,7 +97,7 @@ export default function Home() {
     try {
       ps = new PeerSession(initiator, {
         onSignal: (type: DescType, payload: string) => {
-          void sendSignal(sessionId, peerId, type, payload).catch(() => {
+          void sendSignal(sessionToken, peerId, type, payload).catch(() => {
             if (type !== "ice") fail("Couldn’t exchange connection details. Try again.");
           });
         },
@@ -164,7 +166,7 @@ export default function Home() {
     if (connRef.current.kind !== "idle") return;
     const request = { kind: "requesting", peerId } as const;
     setConn(request);
-    void sendSignal(sessionId, peerId, "request").catch(() => {
+    void sendSignal(sessionToken, peerId, "request").catch(() => {
       if (connRef.current === request) teardown("Couldn’t send the invitation. Try again.");
     });
     requestTimer.current = setTimeout(() => {
@@ -190,7 +192,7 @@ export default function Home() {
     const peerId = connRef.current.peerId;
     const peer = startPeer(peerId, false);
     if (!peer) return;
-    void sendSignal(sessionId, peerId, "accept").catch(() => {
+    void sendSignal(sessionToken, peerId, "accept").catch(() => {
       if (peerRef.current !== peer) return;
       notifyPeer(peerId, "end");
       teardown("Couldn’t accept the invitation. Try again.");
@@ -315,68 +317,78 @@ export default function Home() {
     }
   }
 
+  function resetSession() {
+    teardown();
+    setMyLocation(null);
+    setPeers([]);
+    setMapStatus("loading");
+    setSessionToken("");
+    setNotice(null);
+    setPhase("gate");
+  }
+
   const processSignalRef = useRef(processSignal);
+  const resetSessionRef = useRef(resetSession);
   useEffect(() => {
     processSignalRef.current = processSignal;
+    resetSessionRef.current = resetSession;
   });
 
   useEffect(() => {
-    if (phase !== "live" || !sessionId) return;
+    if (phase !== "live" || !sessionToken) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const tick = async () => {
       try {
-        const data = await poll(sessionId);
+        const data = await poll(sessionToken);
         if (!active) return;
         setMapStatus("online");
         setPeers(data.peers);
         for (const s of data.signals) processSignalRef.current(s);
-      } catch {
+      } catch (error) {
+        if (active && error instanceof SessionExpiredError) {
+          setEntryNotice("Your session expired. Enter the globe to reconnect.");
+          resetSessionRef.current();
+          return;
+        }
         if (active) setMapStatus("retrying");
       }
       if (active) timer = setTimeout(tick, POLL_INTERVAL_MS);
     };
-    tick();
+    timer = setTimeout(tick, MIN_POLL_INTERVAL_MS);
 
     return () => {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [phase, sessionId]);
+  }, [phase, sessionToken]);
 
   useEffect(() => {
-    if (!sessionId || phase !== "live") return;
-    const onLeave = () => leave(sessionId);
+    if (!sessionToken || phase !== "live") return;
+    const onLeave = () => leave(sessionToken);
     window.addEventListener("pagehide", onLeave);
-    window.addEventListener("beforeunload", onLeave);
     return () => {
       window.removeEventListener("pagehide", onLeave);
-      window.removeEventListener("beforeunload", onLeave);
     };
-  }, [sessionId, phase]);
+  }, [sessionToken, phase]);
 
-  async function handleReady(lat: number, lng: number) {
-    await join(sessionId, lat, lng);
-    setMyLocation({ lat, lng });
+  async function handleReady(lat: number, lng: number, nextProfile: AvatarProfile) {
+    const location = applyPrivacyOffset(lat, lng);
+    setSessionToken(await join(location.lat, location.lng, nextProfile));
+    setProfile(nextProfile);
+    setMyLocation({ ...location, profile: nextProfile });
+    setEntryNotice("");
     setPhase("live");
   }
 
   function goOffline() {
-    const current = connRef.current;
-    if (current.kind === "incoming") declineIncoming();
-    else if (current.kind === "requesting") cancelRequest();
-    else endConnection();
-    leave(sessionId);
-    setPeers([]);
-    setMapStatus("loading");
-    setSessionId(crypto.randomUUID());
-    setNotice(null);
-    setPhase("gate");
+    leave(sessionToken);
+    resetSession();
   }
 
   if (phase === "gate") {
-    return <EntryGate onReady={handleReady} />;
+    return <EntryGate onReady={handleReady} notice={entryNotice} initialProfile={profile} />;
   }
 
   const inChat = conn.kind === "connecting" || conn.kind === "connected";

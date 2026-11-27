@@ -3,10 +3,40 @@
 import { useEffect, useRef, useState } from "react";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { Map as MapboxMap, Marker } from "mapbox-gl";
-import type { PeerDot } from "@/lib/types";
+import { AVATARS, AVATAR_COLORS, type AvatarProfile } from "@/lib/avatar";
+import type { MapPresence, PeerDot } from "@/lib/types";
 import styles from "./WorldMap.module.css";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+
+function makeAvatarMarker(element: HTMLElement, mine = false) {
+  element.className = styles.avatarMarker;
+  const avatar = document.createElement("span");
+  avatar.className = styles.avatarFace;
+  avatar.setAttribute("aria-hidden", "true");
+  const bubble = document.createElement("span");
+  bubble.className = styles.avatarBubble;
+  bubble.setAttribute("aria-hidden", "true");
+  bubble.dir = "auto";
+  element.append(avatar, bubble);
+  if (mine) {
+    const label = document.createElement("span");
+    label.className = styles.avatarSelf;
+    label.setAttribute("aria-hidden", "true");
+    label.textContent = "You";
+    element.append(label);
+  }
+}
+
+function updateAvatarMarker(element: HTMLElement, profile: AvatarProfile, action: string) {
+  const [avatar, bubble] = element.children;
+  const { emoji, name } = AVATARS[profile.avatar];
+  if (avatar.textContent !== emoji) avatar.textContent = emoji;
+  if (bubble.textContent !== profile.statusNote) bubble.textContent = profile.statusNote;
+  element.style.setProperty("--avatar-border", AVATAR_COLORS[profile.color]);
+  const label = profile.statusNote ? `${action}. ${name}. Status: ${profile.statusNote}` : `${action}. ${name}.`;
+  if (element.getAttribute("aria-label") !== label) element.setAttribute("aria-label", label);
+}
 
 export default function WorldMap({
   peers,
@@ -17,7 +47,7 @@ export default function WorldMap({
 }: {
   peers: PeerDot[];
   status: "loading" | "online" | "retrying";
-  me: { lat: number; lng: number } | null;
+  me: MapPresence | null;
   onPeerClick: (id: string) => void;
   canConnect: boolean;
 }) {
@@ -95,18 +125,14 @@ export default function WorldMap({
       if (cancelled) return;
       if (!meMarkerRef.current) {
         const el = document.createElement("div");
-        el.className = "pulse-me";
-        el.title = "You are here";
-        const label = document.createElement("span");
-        label.className = "pulse-me-label";
-        label.textContent = "You";
-        el.append(label);
+        el.setAttribute("role", "img");
+        makeAvatarMarker(el, true);
         meMarkerRef.current = new mapboxgl.Marker({ element: el })
           .setLngLat([me.lng, me.lat])
           .addTo(map);
-      } else {
-        meMarkerRef.current.setLngLat([me.lng, me.lat]);
       }
+      meMarkerRef.current.setLngLat([me.lng, me.lat]);
+      updateAvatarMarker(meMarkerRef.current.getElement(), me.profile, "Your map avatar");
     })();
 
     return () => {
@@ -131,8 +157,9 @@ export default function WorldMap({
         let marker = markers.get(peer.id);
         if (!marker) {
           const el = document.createElement("button");
-          el.className = "pulse-dot";
           el.type = "button";
+          el.setAttribute("role", "button");
+          makeAvatarMarker(el);
           el.addEventListener("click", (e) => {
             e.stopPropagation();
             if (canConnectRef.current && !el.disabled) onPeerClickRef.current(peer.id);
@@ -146,9 +173,8 @@ export default function WorldMap({
         const button = marker.getElement() as HTMLButtonElement;
         button.disabled = peer.busy || !canConnect;
         button.dataset.busy = String(peer.busy);
-        const label = peer.busy ? "Person is in a conversation" : "Connect with this person";
-        button.title = label;
-        button.setAttribute("aria-label", label);
+        const label = peer.busy ? "In a conversation" : canConnect ? "Connect with this person" : "Connection unavailable";
+        updateAvatarMarker(button, peer.profile, label);
       }
 
       // Drop markers for peers that went offline / got filtered out.
@@ -192,7 +218,7 @@ export default function WorldMap({
         </div>
         <h1>Explore the globe</h1>
         <p>{status !== "online" ? "Checking who’s around…" : available > 0
-          ? "Select a purple dot to say hello."
+          ? "Select an avatar to say hello."
           : "Stay online to see who drops in."}</p>
       </aside>
       {ready && me && (

@@ -1,31 +1,19 @@
-import type { NextRequest } from "next/server";
+import { credentials, json, lockGuests, unauthorized } from "@/lib/guest-session";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// POST /api/leave — body { id }. Removes the presence row and any pending
-// signals to/from this user. Called via navigator.sendBeacon on tab close, so
-// the body may arrive as text — parse defensively.
-export async function POST(request: NextRequest) {
-  let id: string | undefined;
-  try {
-    const text = await request.text();
-    id = text ? (JSON.parse(text)?.id as string | undefined) : undefined;
-  } catch {
-    id = undefined;
-  }
+export async function POST(request: Request) {
+  const auth = credentials(request);
+  if (!auth) return unauthorized();
 
-  if (typeof id !== "string" || !id) {
-    return Response.json({ error: "invalid id" }, { status: 400 });
-  }
+  return prisma.$transaction(async (tx) => {
+    const guest = (await lockGuests(tx, auth)).get(auth.id);
+    if (!guest || guest.tokenHash !== auth.tokenHash) return unauthorized();
 
-  // Independent cleanup deletes — no atomicity needed (and interactive
-  // transactions are unreliable over a PgBouncer pooler).
-  await prisma.signal.deleteMany({
-    where: { OR: [{ toId: id }, { fromId: id }] },
+    await tx.signal.deleteMany({ where: { OR: [{ toId: auth.id }, { fromId: auth.id }] } });
+    await tx.presence.delete({ where: { id: auth.id } });
+    return json({ ok: true });
   });
-  await prisma.presence.deleteMany({ where: { id } });
-
-  return Response.json({ ok: true });
 }

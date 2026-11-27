@@ -1,47 +1,26 @@
-import type { NextRequest } from "next/server";
+import { parseAvatarProfile } from "@/lib/avatar";
 import { prisma } from "@/lib/prisma";
-import { applyPrivacyOffset, isValidLatLng } from "@/lib/geo";
+import { isValidLatLng } from "@/lib/geo";
+import { createGuest, json, purgeExpired, readJson } from "@/lib/guest-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// POST /api/join — body { id, lat, lng } (raw coords).
-// Applies a 1–3 km privacy offset and upserts the presence row. Raw
-// coordinates are never stored.
-export async function POST(request: NextRequest) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "invalid body" }, { status: 400 });
-  }
+// The browser sends only the privacy-offset coordinates.
+export async function POST(request: Request) {
+  const input = await readJson(request, 1024);
+  if (input.response) return input.response;
+  const { lat, lng } = input.body;
+  if (!isValidLatLng(lat, lng)) return json({ error: "invalid coordinates" }, 400);
 
-  const { id, lat, lng } = (body ?? {}) as Record<string, unknown>;
+  const profile = parseAvatarProfile(input.body.profile);
+  if (!profile) return json({ error: "invalid avatar profile" }, 400);
 
-  if (typeof id !== "string" || id.length < 8 || id.length > 64) {
-    return Response.json({ error: "invalid id" }, { status: 400 });
-  }
-  if (!isValidLatLng(lat, lng)) {
-    return Response.json({ error: "invalid coordinates" }, { status: 400 });
-  }
-
-  const offset = applyPrivacyOffset(lat as number, lng as number);
-
-  await prisma.presence.upsert({
-    where: { id },
-    create: {
-      id,
-      lat: offset.lat,
-      lng: offset.lng,
-      busy: false,
-      lastSeen: new Date(),
-    },
-    update: {
-      lat: offset.lat,
-      lng: offset.lng,
-      lastSeen: new Date(),
-    },
+  const { id, tokenHash, token } = createGuest();
+  const now = Date.now();
+  await purgeExpired(now);
+  await prisma.presence.create({
+    data: { id, tokenHash, lat: lat as number, lng: lng as number, lastSeen: new Date(now), ...profile },
   });
-
-  return Response.json({ ok: true });
+  return json({ token });
 }

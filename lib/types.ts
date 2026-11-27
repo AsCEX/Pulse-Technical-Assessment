@@ -1,4 +1,5 @@
 // Shared types across client + API.
+import type { AvatarProfile } from "./avatar";
 
 // Signal mailbox message types.
 export type SignalType =
@@ -11,10 +12,14 @@ export type SignalType =
   | "ice" // WebRTC ICE candidate
   | "end"; // hang up / leave the connection
 
-export interface PeerDot {
-  id: string;
+export interface MapPresence {
   lat: number;
   lng: number;
+  profile: AvatarProfile;
+}
+
+export interface PeerDot extends MapPresence {
+  id: string;
   busy: boolean;
 }
 

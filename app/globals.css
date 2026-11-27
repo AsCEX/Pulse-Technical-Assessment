@@ -184,32 +184,6 @@ button:focus-visible, input:focus-visible {
 .live-toast { z-index: 25; top: 1rem; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: .75rem; width: max-content; max-width: calc(100% - 2rem); }
 .map-recenter { position: absolute; top: 1rem; left: 1rem; }
 
-.pulse-dot, .pulse-me { width: 34px; height: 34px; color: var(--accent); }
-.pulse-dot::before, .pulse-me::before {
-  content: "";
-  position: absolute;
-  inset: 11px;
-  border: 1px solid #f0e3ff;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 0 4px #af81ff37, 0 0 14px currentColor;
-  transition: scale .18s ease;
-}
-.pulse-dot:hover:not(:disabled)::before { scale: 1.45; }
-.pulse-dot[data-busy="true"] { color: #81738f; opacity: .65; }
-.pulse-me { color: #9ae9ff; }
-.pulse-me-label {
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  translate: -50% 0;
-  padding: .1rem .4rem;
-  border-radius: .3rem;
-  background: #191329;
-  color: #ebfbff;
-  font-size: .75rem;
-}
-
 .connection-dialog {
   position: fixed;
   inset: 0;
