@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { AVATARS, AVATAR_COLORS, type AvatarProfile } from "@/lib/avatar";
 import styles from "./ChatPanel.module.css";
 
 const CHAT_EMOJIS = [
@@ -14,14 +15,18 @@ const ONION_HEAD_STICKERS = [
   ["hi", "Wave"], ["happy", "Happy"], ["cheer", "Cheer"], ["love", "Love"],
   ["shock", "Surprised"], ["crying", "Crying"], ["cool", "Cool"], ["embarrassed", "Embarrassed"],
 ] as const;
+const MESSAGE_TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 export interface ChatMessage {
   id: number;
   mine: boolean;
   text: string;
+  timestamp: number;
 }
 
 export default function ChatPanel({
+  peerProfile,
+  ownProfile,
   messages,
   connected,
   videoBusy,
@@ -29,6 +34,8 @@ export default function ChatPanel({
   onStartVideo,
   onEnd,
 }: {
+  peerProfile?: AvatarProfile;
+  ownProfile: AvatarProfile;
   messages: ChatMessage[];
   connected: boolean;
   videoBusy: boolean;
@@ -40,6 +47,7 @@ export default function ChatPanel({
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<"emoji" | "gif">("emoji");
   const [minimizedAt, setMinimizedAt] = useState<number | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const panelId = useId();
   const emojiId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,7 +62,7 @@ export default function ChatPanel({
 
   useEffect(() => {
     if (!minimized) endRef.current?.scrollIntoView({ block: "nearest" });
-  }, [messages, minimized]);
+  }, [messages, minimized, fullscreen]);
 
   useEffect(() => {
     if (!moveFocus.current) return;
@@ -116,15 +124,61 @@ export default function ChatPanel({
           {unread > 0 && <span className={styles.unread} aria-label={`${unread} unread`}>{unread}</span>}
         </button>
       )}
-      <section id={panelId} className={`chat-panel ${styles.panel}`} hidden={minimized} aria-label="Private conversation">
+      <section
+        id={panelId}
+        className={`chat-panel ${styles.panel} ${fullscreen ? styles.fullscreen : ""}`}
+        hidden={minimized}
+        aria-label="Private conversation"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.defaultPrevented && fullscreen) {
+            event.preventDefault();
+            setFullscreen(false);
+          }
+        }}
+      >
         <header className={`chat-header ${styles.header}`}>
-          <span className="conversation-icon" aria-hidden="true">◎</span>
+          {peerProfile ? (
+            <span
+              className={`conversation-icon ${styles.peerAvatar}`}
+              style={{ "--peer-border": AVATAR_COLORS[peerProfile.color] } as CSSProperties}
+              role="img"
+              aria-label={`${AVATARS[peerProfile.avatar].name} avatar`}
+            >
+              {AVATARS[peerProfile.avatar].emoji}
+            </span>
+          ) : <span className="conversation-icon" aria-hidden="true">◎</span>}
           <div className="chat-heading">
             <h2>Private chat</h2>
             <p role="status">{connected ? "Connected" : "Connecting…"}</p>
           </div>
-          <button className="action action-secondary" onClick={onStartVideo} disabled={!connected || videoBusy}>Video</button>
-          <button className="action action-danger" onClick={onEnd}>End</button>
+          <button
+            type="button"
+            className={`action action-secondary ${styles.iconButton}`}
+            aria-label="Start video call"
+            title="Start video call"
+            onClick={onStartVideo}
+            disabled={!connected || videoBusy}
+          >
+            <span className={styles.cameraIcon} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={`action action-danger ${styles.iconButton}`}
+            aria-label="End chat"
+            title="End chat"
+            onClick={onEnd}
+          >
+            <span className={styles.endIcon} aria-hidden="true">×</span>
+          </button>
+          <button
+            type="button"
+            className={`action action-secondary ${styles.iconButton}`}
+            aria-label={fullscreen ? "Exit fullscreen chat" : "Fullscreen chat"}
+            title={fullscreen ? "Exit fullscreen chat" : "Fullscreen chat"}
+            onClick={() => setFullscreen((current) => !current)}
+          >
+            <span className={styles.fullscreenIcon} data-expanded={fullscreen} aria-hidden="true" />
+          </button>
           <button
             ref={minimizeRef}
             type="button"
@@ -148,18 +202,33 @@ export default function ChatPanel({
           )}
           {messages.map((message) => {
             const sticker = ONION_HEAD_STICKERS.find(([id]) => message.text === `:onion-${id}:`);
+            const sender = message.mine ? ownProfile : peerProfile;
             return (
-              <div key={message.id} className={`chat-bubble ${sticker ? styles.stickerMessage : ""}`} data-mine={message.mine}>
-                <span className="sr-only">{message.mine ? "You: " : "Peer: "}</span>
-                {sticker ? (
-                  <Image
-                    src={`/stickers/onion-head/${sticker[0]}.gif`}
-                    alt={`Onion Head: ${sticker[1]}`}
-                    width={64}
-                    height={64}
-                    unoptimized
-                  />
-                ) : message.text}
+              <div key={message.id} className={styles.message} data-mine={message.mine}>
+                <span
+                  className={`conversation-icon ${styles.messageAvatar}`}
+                  style={sender ? { borderColor: AVATAR_COLORS[sender.color] } : undefined}
+                  aria-hidden="true"
+                >
+                  {sender ? AVATARS[sender.avatar].emoji : "◎"}
+                </span>
+                <div className={styles.messageContent}>
+                  <div className={`chat-bubble ${sticker ? styles.stickerMessage : ""}`} data-mine={message.mine}>
+                    <span className="sr-only">{message.mine ? "You: " : "Peer: "}</span>
+                    {sticker ? (
+                      <Image
+                        src={`/stickers/onion-head/${sticker[0]}.gif`}
+                        alt={`Onion Head: ${sticker[1]}`}
+                        width={64}
+                        height={64}
+                        unoptimized
+                      />
+                    ) : message.text}
+                  </div>
+                  <time className={styles.messageTime} dateTime={new Date(message.timestamp).toISOString()}>
+                    {MESSAGE_TIME.format(message.timestamp)}
+                  </time>
+                </div>
               </div>
             );
           })}

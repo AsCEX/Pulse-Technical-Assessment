@@ -65,7 +65,8 @@ export default function Home() {
   }
 
   function addMessage(mine: boolean, text: string) {
-    setMessages((prev) => [...prev, { id: msgId.current++, mine, text }]);
+    const message = { id: msgId.current++, mine, text, timestamp: Date.now() };
+    setMessages((prev) => [...prev, message]);
   }
 
   function teardown(message?: string) {
@@ -392,6 +393,7 @@ export default function Home() {
   }
 
   const inChat = conn.kind === "connecting" || conn.kind === "connected";
+  const chatProfile = inChat ? peers.find((peer) => peer.id === conn.peerId)?.profile : undefined;
 
   return (
     <main className="live-shell">
@@ -439,6 +441,8 @@ export default function Home() {
 
         {inChat && (
           <ChatPanel
+            peerProfile={chatProfile}
+            ownProfile={profile}
             messages={messages}
             connected={conn.kind === "connected"}
             videoBusy={video !== "none"}

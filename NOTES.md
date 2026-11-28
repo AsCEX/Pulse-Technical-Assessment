@@ -33,3 +33,6 @@
 - Avatar setup: Enter the globe opens a dialog where you can pick an animal, choose a border color, and add an optional public status. Your avatar and status bubble appear on the map when you go live.
 - Private chat: You can minimize and reopen the conversation without losing your draft. The Open chat button shows unread messages.
 - API security: Added anonymous session credentials, server-side checks for invitations and signaling, and request limits. Location coordinates are now offset before they leave the browser.
+    - The header shows the other person’s map avatar and border color.
+    - Video and End Chat use icon buttons, and Fullscreen sits beside Minimize.
+    - Each message, including GIF stickers, shows the sender’s avatar and a local-time timestamp.
