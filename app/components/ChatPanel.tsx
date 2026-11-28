@@ -168,7 +168,9 @@ export default function ChatPanel({
             title="End chat"
             onClick={onEnd}
           >
-            <span className={styles.endIcon} aria-hidden="true">×</span>
+            <svg className={styles.endIcon} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 8a17 17 0 0 0-10 3.3 1 1 0 0 0-.4.8v3a1 1 0 0 0 1.2 1l4.1-.9a1 1 0 0 0 .8-1v-2a12.8 12.8 0 0 1 8.6 0v2a1 1 0 0 0 .8 1l4.1.9a1 1 0 0 0 1.2-1v-3a1 1 0 0 0-.4-.8A17 17 0 0 0 12 8Z" />
+            </svg>
           </button>
           <button
             type="button"
@@ -200,18 +202,21 @@ export default function ChatPanel({
               <span>Messages go directly between you and your peer.</span>
             </div>
           )}
-          {messages.map((message) => {
+          {messages.map((message, index) => {
             const sticker = ONION_HEAD_STICKERS.find(([id]) => message.text === `:onion-${id}:`);
             const sender = message.mine ? ownProfile : peerProfile;
+            const grouped = messages[index - 1]?.mine === message.mine;
             return (
-              <div key={message.id} className={styles.message} data-mine={message.mine}>
-                <span
-                  className={`conversation-icon ${styles.messageAvatar}`}
-                  style={sender ? { borderColor: AVATAR_COLORS[sender.color] } : undefined}
-                  aria-hidden="true"
-                >
-                  {sender ? AVATARS[sender.avatar].emoji : "◎"}
-                </span>
+              <div key={message.id} className={styles.message} data-mine={message.mine} data-grouped={grouped}>
+                {!grouped && (
+                  <span
+                    className={`conversation-icon ${styles.messageAvatar}`}
+                    style={sender ? { borderColor: AVATAR_COLORS[sender.color] } : undefined}
+                    aria-hidden="true"
+                  >
+                    {sender ? AVATARS[sender.avatar].emoji : "◎"}
+                  </span>
+                )}
                 <div className={styles.messageContent}>
                   <div className={`chat-bubble ${sticker ? styles.stickerMessage : ""}`} data-mine={message.mine}>
                     <span className="sr-only">{message.mine ? "You: " : "Peer: "}</span>
