@@ -1,17 +1,17 @@
 import { credentials, isGuestId, isLive, json, lockGuests, ownsSession, readJson, unauthorized } from "@/lib/guest-session";
 import { STALE_MS, SIGNAL_TTL_MS } from "@/lib/presence";
 import { prisma } from "@/lib/prisma";
-import type { SignalType } from "@/lib/types";
+import type { SignalAction } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const TYPES = new Set<SignalType>(["request", "accept", "decline", "cancel", "offer", "answer", "ice", "end"]);
+const TYPES = new Set<string>(["request", "accept", "decline", "cancel", "offer", "answer", "ice", "end", "block"]);
 const INVITATION_MS = 30_000;
 const INVITE_INTERVAL_MS = 3_000;
 const MAX_MAILBOX = 96;
 
-function validPayload(type: SignalType, payload: unknown) {
+function validPayload(type: SignalAction, payload: unknown) {
   if (type !== "offer" && type !== "answer" && type !== "ice") return payload === undefined;
   if (typeof payload !== "string" || Buffer.byteLength(payload) > (type === "ice" ? 2048 : 32768)) return false;
   try {
@@ -35,10 +35,10 @@ export async function POST(request: Request) {
   if ("fromId" in input.body || !isGuestId(toId) || toId === auth.id) {
     return json({ error: "invalid signal recipient" }, 400);
   }
-  if (typeof type !== "string" || !TYPES.has(type as SignalType)) {
+  if (typeof type !== "string" || !TYPES.has(type)) {
     return json({ error: "invalid signal type" }, 400);
   }
-  const signal = type as SignalType;
+  const signal = type as SignalAction;
   if (!validPayload(signal, payload)) return json({ error: "invalid signal payload" }, 400);
 
   return prisma.$transaction(async (tx) => {
@@ -48,21 +48,52 @@ export async function POST(request: Request) {
     const now = Date.now();
     const cutoff = new Date(now - STALE_MS);
     if (!ownsSession(from, auth, cutoff)) return unauthorized();
-    if (!isLive(to, cutoff)) return json({ error: "peer unavailable" }, 409);
+    if (!isLive(to, cutoff)) {
+      return signal === "block" ? json({ ok: true }) : json({ error: "peer unavailable" }, 409);
+    }
 
     const activePair = from.connectedTo === to.id && to.connectedTo === from.id;
     const incoming = to.pendingTo === from.id && (to.pendingAt?.getTime() ?? 0) > now - INVITATION_MS;
 
-    if (signal === "end") {
-      if (!activePair) return json({ error: "no active connection" }, 409);
+    if (signal === "block") {
+      await tx.sessionBlock.upsert({
+        where: { blockerId_blockedId: { blockerId: from.id, blockedId: to.id } },
+        create: { blockerId: from.id, blockedId: to.id },
+        update: {},
+      });
+      const pendingTogether = from.pendingTo === to.id || to.pendingTo === from.id;
+      if (!activePair && !pendingTogether) return json({ ok: true });
+      if (pendingTogether) {
+        await tx.presence.updateMany({
+          where: { OR: [{ id: from.id, pendingTo: to.id }, { id: to.id, pendingTo: from.id }] },
+          data: { pendingTo: null, pendingAt: null },
+        });
+      }
+    } else if (signal === "request" || signal === "accept") {
+      const block = await tx.sessionBlock.findFirst({
+        where: {
+          OR: [
+            { blockerId: from.id, blockedId: to.id },
+            { blockerId: to.id, blockedId: from.id },
+          ],
+        },
+        select: { blockerId: true },
+      });
+      if (block) return json({ error: "peer unavailable" }, 409);
+    }
+
+    if (signal === "end" || signal === "block") {
+      if (signal === "end" && !activePair) return json({ error: "no active connection" }, 409);
       // End must work even if the conversation filled the recipient's mailbox.
       await tx.signal.deleteMany({
         where: { OR: [{ fromId: from.id, toId: to.id }, { fromId: to.id, toId: from.id }] },
       });
-      await tx.presence.updateMany({
-        where: { id: { in: [from.id, to.id] } },
-        data: { busy: false, connectedTo: null },
-      });
+      if (activePair) {
+        await tx.presence.updateMany({
+          where: { id: { in: [from.id, to.id] } },
+          data: { busy: false, connectedTo: null },
+        });
+      }
     } else {
       const mailboxSize = await tx.signal.count({
         where: { toId: to.id, createdAt: { gte: new Date(now - SIGNAL_TTL_MS) } },
@@ -112,7 +143,7 @@ export async function POST(request: Request) {
     }
 
     await tx.signal.create({
-      data: { fromId: from.id, toId: to.id, type: signal, payload: typeof payload === "string" ? payload : null },
+      data: { fromId: from.id, toId: to.id, type: signal === "block" ? "end" : signal, payload: typeof payload === "string" ? payload : null },
     });
     return json({ ok: true });
   });

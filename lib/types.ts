@@ -12,6 +12,8 @@ export type SignalType =
   | "ice" // WebRTC ICE candidate
   | "end"; // hang up / leave the connection
 
+export type SignalAction = SignalType | "block";
+
 export interface MapPresence {
   lat: number;
   lng: number;

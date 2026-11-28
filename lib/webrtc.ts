@@ -1,3 +1,5 @@
+import { parseConstellationMove, type ConstellationMove } from "./constellation";
+
 export type DescType = "offer" | "answer" | "ice";
 export type PeerControl =
   | "video-request"
@@ -8,6 +10,7 @@ export type PeerControl =
 interface PeerCallbacks {
   onSignal: (type: DescType, payload: string) => void;
   onChat: (text: string) => void;
+  onConstellation: (move: ConstellationMove) => void;
   onControl: (ctrl: PeerControl) => void;
   onRemoteStream: (stream: MediaStream | null) => void;
   onConnectionState: (state: RTCPeerConnectionState) => void;
@@ -26,6 +29,7 @@ export class PeerSession {
   private makingOffer = false;
   private ignoreOffer = false;
   private localStream: MediaStream | null = null;
+  private captureVersion = 0;
   private closed = false;
   private readonly cb: PeerCallbacks;
   private pendingCandidates: RTCIceCandidateInit[] = [];
@@ -81,6 +85,9 @@ export class PeerSession {
         const msg = JSON.parse(e.data as string);
         if (msg.t === "chat" && typeof msg.text === "string") {
           this.cb.onChat(msg.text);
+        } else if (msg.t === "constellation") {
+          const move = parseConstellationMove(msg.move);
+          if (move) this.cb.onConstellation(move);
         } else if (msg.t === "ctrl" && typeof msg.ctrl === "string") {
           this.cb.onControl(msg.ctrl as PeerControl);
         }
@@ -140,18 +147,39 @@ export class PeerSession {
     this.safeSend({ t: "ctrl", ctrl });
   }
 
-  private safeSend(obj: unknown) {
-    if (this.dc && this.dc.readyState === "open") {
-      this.dc.send(JSON.stringify(obj));
+  sendConstellation(move: ConstellationMove): boolean {
+    try {
+      return this.safeSend({ t: "constellation", move });
+    } catch {
+      return false;
     }
   }
 
+  private safeSend(obj: unknown): boolean {
+    if (this.dc && this.dc.readyState === "open") {
+      this.dc.send(JSON.stringify(obj));
+      return true;
+    }
+    return false;
+  }
+
   async startVideo(): Promise<MediaStream> {
+    if (this.closed) throw new Error("Peer connection is closed");
     if (!this.localStream) {
-      this.localStream = await navigator.mediaDevices.getUserMedia({
+      const version = this.captureVersion;
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: true,
         audio: true,
       });
+      if (version !== this.captureVersion) {
+        for (const track of stream.getTracks()) track.stop();
+        throw new Error("Video capture was canceled");
+      }
+      if (this.localStream) {
+        for (const track of stream.getTracks()) track.stop();
+        return this.localStream;
+      }
+      this.localStream = stream;
       for (const track of this.localStream.getTracks()) {
         this.pc.addTrack(track, this.localStream);
       }
@@ -160,6 +188,7 @@ export class PeerSession {
   }
 
   stopVideo() {
+    this.captureVersion++;
     if (this.localStream) {
       for (const track of this.localStream.getTracks()) track.stop();
       for (const sender of this.pc.getSenders()) {

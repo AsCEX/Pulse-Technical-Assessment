@@ -36,3 +36,10 @@
     - The header shows the other person’s map avatar and border color.
     - Video and End Chat use icon buttons, and Fullscreen sits beside Minimize.
     - Each message, including GIF stickers, shows the sender’s avatar and a local-time timestamp.
+
+- **Quiet exit** · The chat and video controls offer **block user** so someone can exit an uncomfortable conversation without explaining why. The other person receives the usual disconnect message.
+
+- Pulse blocks invitations in both directions and hides the other avatar from the person who chose the quiet exit. The block is tied to the two anonymous sessions and expires when either session ends. A new session has a new identity.
+
+- **Shared Constellation** · An opt-in, 30-second icebreaker for a private chat. Both guests take turns placing stars in their avatar colors. Pulse links the stars in the order they were placed and pins the drawing in the chat. The activity gives guests something to do together when neither knows what to say.
+- Invitations, star placements, and the final drawing use the existing peer-to-peer data channel. Both guests can decline or ignore the invitation. The drawing uses a separate grid with no location data and disappears when the chat ends.

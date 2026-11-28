@@ -6,10 +6,12 @@ export default function VideoPanel({
   localStream,
   remoteStream,
   onEnd,
+  onLeaveChat,
 }: {
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   onEnd: () => void;
+  onLeaveChat: () => void;
 }) {
   const localRef = useRef<HTMLVideoElement>(null);
   const remoteRef = useRef<HTMLVideoElement>(null);
@@ -37,8 +39,9 @@ export default function VideoPanel({
           <span>You</span>
         </div>
       </div>
-      <footer>
-        <button className="action action-danger" onClick={onEnd}>End video</button>
+      <footer className="flex flex-wrap justify-center gap-2">
+        <button type="button" className="action action-secondary" onClick={onLeaveChat}>Leave chat</button>
+        <button type="button" className="action action-danger" onClick={onEnd}>End video</button>
       </footer>
     </section>
   );

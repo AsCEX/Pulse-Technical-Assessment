@@ -33,7 +33,12 @@ export async function GET(request: Request) {
     });
 
     const peers = await tx.presence.findMany({
-      where: { id: { not: guest.id }, tokenHash: { not: null }, lastSeen: { gte: cutoff } },
+      where: {
+        id: { not: guest.id },
+        tokenHash: { not: null },
+        lastSeen: { gte: cutoff },
+        blockedBy: { none: { blockerId: guest.id } },
+      },
       select: { id: true, lat: true, lng: true, busy: true, avatar: true, color: true, statusNote: true },
       orderBy: [{ lastSeen: "desc" }, { id: "asc" }],
       take: 100,

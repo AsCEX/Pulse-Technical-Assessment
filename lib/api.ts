@@ -1,5 +1,5 @@
 import type { AvatarProfile } from "@/lib/avatar";
-import type { PollResponse, SignalType } from "@/lib/types";
+import type { PollResponse, SignalAction } from "@/lib/types";
 
 export class SessionExpiredError extends Error {}
 
@@ -24,11 +24,12 @@ export async function poll(token: string): Promise<PollResponse> {
   return res.json();
 }
 
-export async function sendSignal(token: string, toId: string, type: SignalType, payload?: string): Promise<void> {
+export async function sendSignal(token: string, toId: string, type: SignalAction, payload?: string): Promise<void> {
   const res = await fetch("/api/signal", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({ toId, type, payload }),
+    signal: type === "block" ? AbortSignal.timeout(8_000) : undefined,
   });
   if (!res.ok) throw new Error(`signal failed: ${res.status}`);
 }

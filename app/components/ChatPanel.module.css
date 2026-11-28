@@ -250,3 +250,18 @@
 .fullscreenIcon::after { right: 0; bottom: 0; rotate: 180deg; }
 .fullscreenIcon[data-expanded="true"]::before { rotate: 180deg; }
 .fullscreenIcon[data-expanded="true"]::after { rotate: 0deg; }
+
+.exitActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  margin-top: 1.25rem;
+}
+
+.exitActions > :first-child {
+  grid-column: 1 / -1;
+}
+
+p.exitError {
+  color: #ffb9cf;
+}

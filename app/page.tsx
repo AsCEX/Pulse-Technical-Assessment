@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Brand from "./components/Brand";
 import EntryGate from "./components/EntryGate";
 import WorldMap from "./components/WorldMap";
 import ConnectionPrompt from "./components/ConnectionPrompt";
 import ChatPanel, { type ChatMessage } from "./components/ChatPanel";
+import EndChatDialog from "./components/EndChatDialog";
 import VideoPanel from "./components/VideoPanel";
 import { join, leave, poll, sendSignal, SessionExpiredError } from "@/lib/api";
 import { PeerSession, type DescType, type PeerControl } from "@/lib/webrtc";
 import { DEFAULT_AVATAR_PROFILE, type AvatarProfile } from "@/lib/avatar";
+import { applyConstellationMove, FINISH_GRACE_MS, STAR_LIMIT, type Constellation, type ConstellationMove } from "@/lib/constellation";
 import { applyPrivacyOffset } from "@/lib/geo";
 import { MIN_POLL_INTERVAL_MS, POLL_INTERVAL_MS } from "@/lib/presence";
 import { type MapPresence, type PeerDot, type SignalMsg } from "@/lib/types";
@@ -33,6 +35,7 @@ export default function Home() {
   const [mapStatus, setMapStatus] = useState<"loading" | "online" | "retrying">("loading");
   const [peers, setPeers] = useState<PeerDot[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [exitOpen, setExitOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
@@ -54,6 +57,42 @@ export default function Home() {
   };
 
   const peerRef = useRef<PeerSession | null>(null);
+  const [constellation, setConstellation] = useState<Constellation | null>(null);
+  const constellationRef = useRef<Constellation | null>(null);
+
+  const updateConstellation = useCallback((move: ConstellationMove, mine: boolean, requireDelivery = true) => {
+    const current = constellationRef.current;
+    const next = applyConstellationMove(current, move, mine, Date.now());
+    if (next === current) return;
+    if (mine && !peerRef.current?.sendConstellation(move) && requireDelivery) return false;
+    constellationRef.current = next;
+    setConstellation(next);
+  }, []);
+
+  useEffect(() => {
+    if (!constellation || constellation.phase === "finished") return;
+    const invitation = constellation.phase === "inviting";
+    const grace = constellation.host ? 0 : FINISH_GRACE_MS;
+    const complete = constellation.phase === "drawing" && constellation.stars.length === STAR_LIMIT;
+    const delay = complete && constellation.host ? 0 : constellation.endsAt + grace - Date.now();
+    const timeout = setTimeout(() => {
+      if (constellationRef.current !== constellation) return;
+      if (constellation.host) {
+        const move: ConstellationMove = invitation
+          ? { kind: "dismiss", id: constellation.id }
+          : { kind: "finish", id: constellation.id, count: constellation.stars.length };
+        updateConstellation(move, true, false);
+      } else {
+        const next: Constellation | null = invitation
+          ? null
+          : { ...constellation, phase: "finished", provisional: true };
+        constellationRef.current = next;
+        setConstellation(next);
+      }
+    }, Math.max(0, delay));
+    return () => clearTimeout(timeout);
+  }, [constellation, updateConstellation]);
+
   const msgId = useRef(0);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -77,6 +116,9 @@ export default function Home() {
     setRemoteStream(null);
     setVideo("none");
     setMessages([]);
+    constellationRef.current = null;
+    setConstellation(null);
+    setExitOpen(false);
     setConn({ kind: "idle" });
     if (message) showNotice(message);
   }
@@ -103,6 +145,9 @@ export default function Home() {
           });
         },
         onChat: (text) => addMessage(false, text),
+        onConstellation: (move) => {
+          if (peerRef.current === ps) updateConstellation(move, false);
+        },
         onControl: (ctrl) => handleControl(ctrl),
         onRemoteStream: (stream) => setRemoteStream(stream),
         onConnectionState: (state) => {
@@ -138,10 +183,12 @@ export default function Home() {
         if (videoRef.current === "requesting" && ps) {
           ps.startVideo()
             .then((stream) => {
+              if (peerRef.current !== ps || videoRef.current !== "requesting") return;
               setLocalStream(stream);
               setVideo("active");
             })
             .catch(() => {
+              if (peerRef.current !== ps || videoRef.current !== "requesting") return;
               setVideo("none");
               ps.sendControl("video-end");
               showNotice("Camera unavailable.");
@@ -214,6 +261,18 @@ export default function Home() {
     teardown();
   }
 
+  async function blockAndEnd() {
+    const current = connRef.current;
+    if (current.kind !== "connecting" && current.kind !== "connected") return;
+    const peer = peerRef.current;
+    if (videoRef.current !== "none") endVideo();
+    await sendSignal(sessionToken, current.peerId, "block");
+    if (peerRef.current === peer) {
+      setPeers((previous) => previous.filter((guest) => guest.id !== current.peerId));
+      teardown("Chat ended. You won’t reconnect with this guest this session.");
+    }
+  }
+
   function startVideoRequest() {
     if (videoRef.current !== "none" || !peerRef.current) return;
     setVideo("requesting");
@@ -225,11 +284,13 @@ export default function Home() {
     if (!ps) return;
     ps.startVideo()
       .then((stream) => {
+        if (peerRef.current !== ps || videoRef.current !== "incoming") return;
         setLocalStream(stream);
         ps.sendControl("video-accept");
         setVideo("active");
       })
       .catch(() => {
+        if (peerRef.current !== ps || videoRef.current !== "incoming") return;
         ps.sendControl("video-decline");
         setVideo("none");
         showNotice("Camera unavailable.");
@@ -237,6 +298,7 @@ export default function Home() {
   }
 
   function declineVideo() {
+    peerRef.current?.stopVideo();
     peerRef.current?.sendControl("video-decline");
     setVideo("none");
   }
@@ -443,6 +505,10 @@ export default function Home() {
           <ChatPanel
             peerProfile={chatProfile}
             ownProfile={profile}
+            constellation={constellation}
+            onConstellation={(move) => {
+              if (updateConstellation(move, true) === false) showNotice("Couldn’t send that constellation action.");
+            }}
             messages={messages}
             connected={conn.kind === "connected"}
             videoBusy={video !== "none"}
@@ -451,7 +517,7 @@ export default function Home() {
               addMessage(true, text);
             }}
             onStartVideo={startVideoRequest}
-            onEnd={endConnection}
+            onEnd={() => setExitOpen(true)}
           />
         )}
 
@@ -477,6 +543,15 @@ export default function Home() {
             localStream={localStream}
             remoteStream={remoteStream}
             onEnd={endVideo}
+            onLeaveChat={() => setExitOpen(true)}
+          />
+        )}
+
+        {inChat && exitOpen && (
+          <EndChatDialog
+            onClose={() => setExitOpen(false)}
+            onEnd={endConnection}
+            onBlock={blockAndEnd}
           />
         )}
       </div>

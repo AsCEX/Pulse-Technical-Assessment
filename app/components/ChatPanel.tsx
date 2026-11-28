@@ -3,6 +3,8 @@
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { AVATARS, AVATAR_COLORS, type AvatarProfile } from "@/lib/avatar";
+import type { Constellation, ConstellationMove } from "@/lib/constellation";
+import ConstellationPanel from "./ConstellationPanel";
 import styles from "./ChatPanel.module.css";
 
 const CHAT_EMOJIS = [
@@ -27,6 +29,8 @@ export interface ChatMessage {
 export default function ChatPanel({
   peerProfile,
   ownProfile,
+  constellation,
+  onConstellation,
   messages,
   connected,
   videoBusy,
@@ -36,6 +40,8 @@ export default function ChatPanel({
 }: {
   peerProfile?: AvatarProfile;
   ownProfile: AvatarProfile;
+  constellation: Constellation | null;
+  onConstellation: (move: ConstellationMove) => void;
   messages: ChatMessage[];
   connected: boolean;
   videoBusy: boolean;
@@ -166,6 +172,7 @@ export default function ChatPanel({
             className={`action action-danger ${styles.iconButton}`}
             aria-label="End chat"
             title="End chat"
+            aria-haspopup="dialog"
             onClick={onEnd}
           >
             <svg className={styles.endIcon} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -194,6 +201,8 @@ export default function ChatPanel({
             <span aria-hidden="true" />
           </button>
         </header>
+
+        <ConstellationPanel round={constellation} color={ownProfile.color} connected={connected} onMove={onConstellation} />
 
         <div className="chat-history" role="log" aria-label="Messages">
           {messages.length === 0 && (

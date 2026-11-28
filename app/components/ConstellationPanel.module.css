@@ -1,0 +1,98 @@
+.launcher {
+  padding: .55rem .85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.inviteButton {
+  min-height: 2.15rem;
+  padding: .3rem .6rem;
+}
+
+.inviteButton > span, .title > span { color: var(--accent); }
+
+.activity {
+  overflow: auto;
+  flex: none;
+  max-height: 46dvh;
+  padding: .65rem .85rem .8rem;
+  border-bottom: 1px solid var(--line);
+  background: #170f27;
+}
+
+.title {
+  color: var(--foreground);
+  font-weight: 650;
+  font-size: .9rem;
+}
+
+.description {
+  margin-top: .3rem;
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .65rem; }
+
+.summary {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  text-align: start;
+}
+
+.summaryEnd {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  color: var(--accent-strong);
+}
+
+.timer {
+  min-width: 2.7rem;
+  border: 1px solid #5a437c;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  font-size: .75rem;
+  text-align: center;
+}
+
+.board {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  width: min(100%, 20rem, 48dvh);
+  aspect-ratio: 7 / 5;
+  margin: .55rem auto 0;
+  border-radius: .75rem;
+  background:
+    radial-gradient(ellipse at 69% 24%, #35224f, transparent 58%),
+    radial-gradient(ellipse at 18% 85%, #25224b, transparent 50%),
+    #100d20;
+  box-shadow: 0 0 0 1px #503766;
+}
+
+.cell {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  color: #9886ba;
+  font-size: 1.15rem;
+}
+
+.cell[style] { text-shadow: 0 0 8px currentColor; }
+button.cell[aria-disabled="true"] { cursor: default; }
+.cell[aria-disabled="false"]:hover { background: #bd9eff28; }
+.cell:focus-visible { outline-offset: -2px; }
+
+.line {
+  position: absolute;
+  height: 1px;
+  transform-origin: left center;
+  background: #d5baffaf;
+  box-shadow: 0 0 6px #cf9affb8;
+  pointer-events: none;
+}
